@@ -1,5 +1,21 @@
 # Cambios
 
+## 0.4.0
+
+- **Mini-DNS integrado** en el panel de servidores (`Ctrl+Mayús+E`), por UDP y TCP:
+  - **Registros locales** A, AAAA, CNAME, PTR, TXT y MX, uno por línea (`nombre [TIPO] valor [TTL]`, también
+    el formato del archivo hosts `IP nombre`), con comodines (`*.dev`), dominio local (los nombres sin punto se
+    completan con él y `@` es el propio dominio) y TTL configurable.
+  - **Búsqueda inversa automática**: cada A/AAAA genera su PTR.
+  - **Nombres del DHCP integrado**: los equipos con concesión (y las reservas con nombre) se resuelven como
+    `equipo.dominio`, también a la inversa.
+  - **Reenvío opcional** de lo que no es local a los DNS del sistema o a los que indiques (IP o IP:puerto, en
+    orden), siguiendo los CNAME locales que apuntan fuera. Sin reenvío responde `REFUSED` a lo que no es suyo.
+  - Respuestas autoritativas con `NXDOMAIN` para nombres inexistentes del dominio local, EDNS, truncado (TC)
+    por UDP y respuesta completa por TCP. Contadores de consultas en la tarjeta y cada consulta en el registro
+    (se puede desactivar).
+- Las configuraciones guardadas reciben el servidor nuevo automáticamente.
+
 ## 0.3.0
 
 - **Tres servidores integrados nuevos** en el panel de servidores (`Ctrl+Mayús+E`):

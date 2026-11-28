@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, cpSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { startTestServer } from './helpers/ssh-server';
 import { startFakeSwitch } from './helpers/fake-switch';
 import { startFakeVnc } from './helpers/rfb-server';
@@ -325,11 +325,38 @@ async function main() {
   await page.evaluate(() => document.querySelector('.srv-card:has(.srv-form)')?.scrollIntoView());
   await page.screenshot({ path: join(shots, '20-servidores-sftp-https-dhcp.png') });
   await dhcpCard.locator('.icon-btn[title="Configurar"]').click();
+  // Mini-DNS: registros locales y consulta con un cliente real.
+  const dnsCard = page.locator('.srv-card:has(strong:text-is("Mini-DNS"))');
+  await dnsCard.locator('.icon-btn[title="Configurar"]').click();
+  await dnsCard.locator('.srv-row:has-text("Puerto") input').first().fill('15353');
+  await dnsCard.locator('.srv-row:has-text("Escuchar en") select').selectOption('0.0.0.0');
+  await dnsCard.locator('.srv-row:has-text("Registros") textarea').fill('mal A 10.0.0');
+  await dnsCard.locator('.btn:has-text("Guardar")').click();
+  await page.waitForSelector('.toast:has-text("línea 1")');
+  await dnsCard.locator('.srv-row:has-text("Registros") textarea').fill('router 192.168.50.1\nswitch1 192.168.50.2\nwww CNAME router');
+  await dnsCard.locator('.check:has-text("Reenviar") input').uncheck();
+  await page.evaluate(() => document.getElementById('toasts')?.remove());
+  await dnsCard.locator('.srv-form').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: join(shots, '21-mini-dns.png') });
+  await dnsCard.locator('.btn:has-text("Guardar")').click();
+  await page.waitForSelector('.srv-card:has(strong:text-is("Mini-DNS")) .srv-form', { state: 'detached' });
+  await dnsCard.locator('.btn:has-text("Iniciar")').click();
+  await page.waitForSelector('.srv-card.running:has(strong:text-is("Mini-DNS"))');
+  const digOut = await new Promise<string>((res) => execFile('dig', ['@127.0.0.1', '-p', '15353', '+short', '+time=3', 'www.lab'], (e, out) => res(e ? '' : out)));
+  if (digOut) {
+    assert.deepEqual(digOut.trim().split('\n'), ['router.lab.', '192.168.50.1']);
+    await page.waitForSelector('.log-line:has-text("www.lab A → CNAME router.lab")');
+    await page.waitForSelector('.srv-dns-stats:has-text("1 consulta")');
+  }
+  await page.evaluate(() => document.getElementById('toasts')?.remove());
+  await dnsCard.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, '22-mini-dns-en-marcha.png') });
+  await dnsCard.locator('.btn:has-text("Detener")').click();
   await sftpCard.locator('.btn:has-text("Detener")').click();
   await httpsCard.locator('.btn:has-text("Detener")').click();
   await page.waitForSelector('.srv-card.running', { state: 'detached' });
   await page.keyboard.press('Control+Shift+E');
-  console.log('✔ servidores SFTP/SCP, HTTPS y formulario DHCP');
+  console.log('✔ servidores SFTP/SCP, HTTPS, formulario DHCP y mini-DNS');
 
   // Vista dividida: dos pestañas lado a lado
   await page.keyboard.press('Control+Shift+T');

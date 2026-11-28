@@ -10,13 +10,14 @@ import { HttpFileServer } from './http';
 import { SyslogServer } from './syslog';
 import { SftpServer } from './sftp';
 import { DhcpServer } from './dhcp';
-import type { NetInterfaceInfo, ServerConfig, ServerKind, ServerLogEntry, ServerStatus } from '../../shared/types';
+import { DnsServer } from './dns';
+import type { DhcpLease, NetInterfaceInfo, ServerConfig, ServerKind, ServerLogEntry, ServerStatus } from '../../shared/types';
 
 const MAX_LOG = 2000;
 
 export function defaultServers(base = join(homedir(), 'NexusNeo')): ServerConfig[] {
   const mk = (kind: ServerKind, name: string, port: number, extra: Partial<ServerConfig> = {}): ServerConfig => ({
-    id: randomUUID(), kind, name, port, bindHost: '0.0.0.0', rootDir: join(base, kind === 'syslog' ? 'syslog' : kind === 'dhcp' ? 'dhcp' : 'compartido'), allowWrite: kind !== 'http' && kind !== 'https', ...extra,
+    id: randomUUID(), kind, name, port, bindHost: '0.0.0.0', rootDir: join(base, kind === 'syslog' ? 'syslog' : kind === 'dhcp' ? 'dhcp' : kind === 'dns' ? 'dns' : 'compartido'), allowWrite: kind !== 'http' && kind !== 'https', ...extra,
   });
   return [
     mk('tftp', 'TFTP', 69),
@@ -29,6 +30,10 @@ export function defaultServers(base = join(homedir(), 'NexusNeo')): ServerConfig
     mk('dhcp', 'DHCP', 67, {
       allowWrite: false, dhcpPoolStart: '192.168.50.100', dhcpPoolEnd: '192.168.50.200', dhcpSubnetMask: '255.255.255.0',
       dhcpRouter: '', dhcpDns: '', dhcpLeaseSecs: 86400, dhcpReservations: [],
+    }),
+    mk('dns', 'Mini-DNS', 53, {
+      allowWrite: false, dnsDomain: 'lab', dnsForward: true, dnsUpstream: '', dnsTtl: 300, dnsDhcpNames: true, dnsLogQueries: true,
+      dnsRecords: [],
     }),
   ];
 }
@@ -72,6 +77,8 @@ export function createServerFor(cfg: ServerConfig, stateDir?: string): BuiltinSe
       return new SyslogServer(cfg, stateDir);
     case 'dhcp':
       return new DhcpServer(cfg, stateDir);
+    case 'dns':
+      return new DnsServer(cfg, stateDir);
   }
 }
 
@@ -109,6 +116,8 @@ export class ServerManager extends EventEmitter {
     const srv = createServerFor(cfg, this.stateDir);
     srv.on('log', (e: ServerLogEntry) => this.pushLog(e));
     srv.on('status', () => this.emit('status'));
+    // El mini-DNS publica los nombres de los equipos con concesión del DHCP integrado.
+    if (srv instanceof DnsServer) srv.leaseSource = () => this.dhcpLeases();
     try {
       await srv.start();
       this.lastError.delete(cfg.id);
@@ -121,6 +130,11 @@ export class ServerManager extends EventEmitter {
       throw e;
     }
     this.emit('status');
+  }
+
+  /** Concesiones de todos los servidores DHCP en marcha. */
+  dhcpLeases(): DhcpLease[] {
+    return [...this.running.values()].flatMap((s) => (s instanceof DhcpServer ? s.details().leases ?? [] : []));
   }
 
   async stop(id: string): Promise<void> {

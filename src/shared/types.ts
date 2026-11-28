@@ -202,9 +202,28 @@ export interface ImportResult {
 }
 
 // ---------------------------------------------------------------------------
-// Servidores integrados (TFTP, FTP, HTTP, HTTPS, SFTP/SCP, Syslog, DHCP)
+// Servidores integrados (TFTP, FTP, HTTP, HTTPS, SFTP/SCP, Syslog, DHCP, DNS)
 
-export type ServerKind = 'tftp' | 'ftp' | 'http' | 'https' | 'sftp' | 'syslog' | 'dhcp';
+export type ServerKind = 'tftp' | 'ftp' | 'http' | 'https' | 'sftp' | 'syslog' | 'dhcp' | 'dns';
+
+export type DnsRecordType = 'A' | 'AAAA' | 'CNAME' | 'PTR' | 'TXT' | 'MX';
+
+/** Registro local del mini-DNS. El nombre puede ser relativo al dominio local, «@» o «*.dominio». */
+export interface DnsRecord {
+  name: string;
+  type: DnsRecordType;
+  value: string;
+  ttl?: number;
+  /** Sólo MX. */
+  priority?: number;
+}
+
+export interface DnsStats {
+  queries: number;
+  local: number;
+  forwarded: number;
+  failed: number;
+}
 
 export interface DhcpReservation {
   mac: string;
@@ -260,6 +279,20 @@ export interface ServerConfig {
   dhcpTftpServer?: string;
   dhcpBootFile?: string;
   dhcpReservations?: DhcpReservation[];
+  // DNS
+  dnsRecords?: DnsRecord[];
+  /** Dominio local: los nombres sin punto se completan con él y del dominio responde sólo este servidor. */
+  dnsDomain?: string;
+  /** Reenvía a otro DNS lo que no esté en los registros locales. */
+  dnsForward?: boolean;
+  /** DNS superiores separados por comas (IP o IP:puerto). Vacío = los del sistema. */
+  dnsUpstream?: string;
+  /** TTL por defecto de los registros locales (segundos). */
+  dnsTtl?: number;
+  /** Publica como nombres los equipos con concesión del servidor DHCP integrado. */
+  dnsDhcpNames?: boolean;
+  /** Anota cada consulta en el registro. */
+  dnsLogQueries?: boolean;
 }
 
 export interface ServerStatus {
@@ -270,6 +303,8 @@ export interface ServerStatus {
   active: number;
   /** Sólo DHCP: concesiones vigentes. */
   leases?: DhcpLease[];
+  /** Sólo DNS: contadores de consultas. */
+  dnsStats?: DnsStats;
 }
 
 export interface ServerLogEntry {

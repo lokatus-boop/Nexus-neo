@@ -27,10 +27,10 @@ jobs:
       - run: npm run typecheck
       - name: Servidores de prueba (Linux)
         if: runner.os == 'Linux'
-        # xrdp para el visor RDP integrado y mosh-server para el cliente Mosh.
+        # xrdp para el visor RDP integrado, mosh-server para el cliente Mosh y dig para el mini-DNS.
         run: |
           sudo apt-get update
-          sudo apt-get install -y xrdp mosh
+          sudo apt-get install -y xrdp mosh dnsutils
           sudo systemctl start xrdp || true
       - run: npm test
       - name: Prueba de interfaz (Linux)

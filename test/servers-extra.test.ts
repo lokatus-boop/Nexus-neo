@@ -51,7 +51,7 @@ before(() => {
 test('manager: añade los tipos nuevos a una configuración antigua', () => {
   const old = defaultServers('/x').filter((c) => ['tftp', 'ftp', 'http', 'syslog'].includes(c.kind));
   const merged = addMissingKinds(old, '/x')!;
-  assert.deepEqual(merged.map((c) => c.kind), ['tftp', 'ftp', 'sftp', 'http', 'https', 'syslog', 'dhcp']);
+  assert.deepEqual(merged.map((c) => c.kind), ['tftp', 'ftp', 'sftp', 'http', 'https', 'syslog', 'dhcp', 'dns']);
   assert.equal(merged[0].id, old[0].id, 'conserva los existentes');
   assert.equal(addMissingKinds(merged, '/x'), null);
 });
