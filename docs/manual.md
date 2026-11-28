@@ -1,6 +1,6 @@
 # Manual de usuario de Nexus Neo
 
-Versión 0.3.0 · Hecho por Luismi Sanz
+Versión 0.4.0 · Hecho por Luismi Sanz
 
 Nexus Neo es un cliente de acceso remoto para **Windows y Linux** que reúne en una sola ventana con pestañas
 SSH, SFTP, Telnet, Mosh, puerto serie, escritorio remoto (RDP y VNC), túneles SSH, servidores de
@@ -24,7 +24,7 @@ Este manual explica cómo instalarlo y cómo usar cada función. Si buscas cómo
 11. [Vista dividida, multi-ejecución y macros](#11-vista-dividida-multi-ejecución-y-macros)
 12. [Bóveda de credenciales](#12-bóveda-de-credenciales)
 13. [Claves SSH](#13-claves-ssh)
-14. [Servidores integrados: TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog y DHCP](#14-servidores-integrados-tftp-ftp-sftpscp-http-https-syslog-y-dhcp)
+14. [Servidores integrados: TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog, DHCP y DNS](#14-servidores-integrados-tftp-ftp-sftpscp-http-https-syslog-dhcp-y-dns)
 15. [Operaciones de red: despliegue masivo, plantillas y respaldos](#15-operaciones-de-red)
 16. [Sincronización cifrada entre equipos](#16-sincronización-cifrada-entre-equipos)
 17. [Temas](#17-temas)
@@ -292,9 +292,9 @@ Botón de la llave en la barra superior:
 - **Corregir permisos**: en Windows ajusta la ACL para que sólo tu usuario lea la clave (evita el error
   «UNPROTECTED PRIVATE KEY FILE» de OpenSSH); en Linux aplica `chmod 600`.
 
-## 14. Servidores integrados: TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog y DHCP
+## 14. Servidores integrados: TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog, DHCP y DNS
 
-Panel lateral (`Ctrl+Mayús+E`) con siete servidores que se arrancan con un clic:
+Panel lateral (`Ctrl+Mayús+E`) con ocho servidores que se arrancan con un clic:
 
 ![Servidores integrados](screenshots/07-servidores.png)
 
@@ -307,9 +307,10 @@ Panel lateral (`Ctrl+Mayús+E`) con siete servidores que se arrancan con un clic
 | HTTPS | 8443 | Lo mismo que HTTP, cifrado con TLS. Certificado propio o autofirmado generado automáticamente. |
 | Syslog | 514 | UDP y TCP, colores por severidad y un archivo por día. |
 | DHCP | 67 | Reparte IP en una red de laboratorio o de aprovisionamiento, con reservas por MAC y opciones para teléfonos IP y arranque por red. |
+| Mini-DNS | 53 | Resuelve tus nombres locales y los equipos del DHCP, y reenvía el resto a otro DNS. UDP y TCP. |
 
 Para cada uno eliges carpeta raíz, puerto e interfaz. El panel muestra las IP de tu equipo y un registro en vivo
-de transferencias. En Linux, los puertos menores de 1024 (69, 21, 67, 80, 514) necesitan permisos; usa puertos
+de transferencias. En Linux, los puertos menores de 1024 (69, 21, 67, 53, 80, 514) necesitan permisos; usa puertos
 altos o concede `cap_net_bind_service` al ejecutable (`sudo setcap cap_net_bind_service=+ep <ruta del ejecutable>`).
 Si actualizas desde una versión anterior, los servidores nuevos aparecen solos en el panel sin tocar los que ya
 tenías configurados.
@@ -360,6 +361,62 @@ sftp -P 2222 nexus@192.168.1.10
   dos servidores en la misma red reparten direcciones en conflicto.
 - Los equipos sólo buscan DHCP en el puerto 67. En Linux necesita el permiso `cap_net_bind_service`; en Windows,
   permite Nexus Neo en el firewall cuando te lo pregunte.
+
+### Mini-DNS
+
+Un DNS ligero para el laboratorio o la red de casa: contesta con los nombres que tú definas y, si quieres,
+pregunta el resto a otro DNS. Así puedes llamar a tus equipos por su nombre (`ssh admin@switch1.lab`) sin tocar el
+archivo hosts de cada uno.
+
+![Mini-DNS](screenshots/21-mini-dns.png)
+
+- **Registros**: uno por línea, `nombre [TIPO] valor [TTL]`. Tipos: `A`, `AAAA`, `CNAME`, `PTR`, `TXT` y `MX`
+  (`MX prioridad servidor`). Si el valor es una IP puedes omitir el tipo, y también vale el formato del archivo
+  hosts (`IP nombre`). Las líneas que empiezan por `#` son comentarios.
+
+  ```text
+  router        192.168.50.1
+  switch1       192.168.50.2
+  nas    A      192.168.50.10
+  nas    AAAA   fd00::10
+  www    CNAME  nas
+  *.dev  A      192.168.50.20 60
+  @      MX 10  correo
+  @      TXT    "v=spf1 -all"
+  192.168.50.30 impresora
+  ```
+
+- **Dominio local** (por defecto `lab`): los nombres sin punto se completan con él (`router` → `router.lab`) y
+  `@` es el propio dominio. Los nombres que ya llevan punto se toman tal cual (`nas.casa`), y uno terminado en
+  punto nunca se completa (`ejemplo.com.`). Del dominio local responde sólo este servidor: un nombre que no
+  existe da `NXDOMAIN` al momento. Una consulta de una sola palabra (`router`) también se busca dentro del dominio.
+- **Comodines**: `*.dev` responde a cualquier nombre bajo `dev.lab` que no tenga registro propio.
+- **Búsqueda inversa**: cada registro A/AAAA crea solo su PTR, así `nslookup 192.168.50.10` devuelve `nas.lab`.
+  Si escribes un PTR a mano para esa IP, manda el tuyo.
+- **Nombres del DHCP integrado**: con la casilla marcada (y el DHCP en marcha), cada equipo con concesión se
+  resuelve como `nombre-del-equipo.lab` (y a la inversa). Las reservas con nombre también. Para que los equipos
+  usen el mini-DNS, pon la IP de tu equipo en el campo **DNS** del DHCP.
+- **Reenvío**: lo que no es local se pregunta a los **DNS superiores** que indiques (`1.1.1.1, 9.9.9.9` o
+  `IP:puerto`, se prueban en orden) o, si dejas el campo vacío, a los DNS del sistema. Un CNAME local que apunta
+  fuera (`fuera CNAME web.ejemplo.com.`) se sigue preguntando al superior. Sin reenvío, lo que no es local se
+  contesta con `REFUSED`. Nunca se reenvía a sí mismo.
+- Escucha por **UDP y TCP** en el mismo puerto. Las respuestas que no caben en UDP se marcan como truncadas y el
+  cliente repite por TCP automáticamente.
+- La tarjeta muestra cuántas consultas ha respondido (locales, reenviadas y sin respuesta) y el registro anota
+  cada consulta con su respuesta; desmarca «Anotar cada consulta» si hay mucho tráfico.
+- El puerto estándar es el 53. En Linux necesita el permiso `cap_net_bind_service`; si el 53 está ocupado por el
+  DNS local del sistema (p. ej. `systemd-resolved` en `127.0.0.53`), elige la IP de tu tarjeta de red en
+  «Escuchar en». Para probar puedes usar un puerto alto:
+
+  ```bash
+  dig @192.168.50.5 -p 5353 router.lab
+  nslookup -port=5353 router.lab 192.168.50.5
+  ```
+
+- Con «Todas» y el reenvío activado, cualquiera que llegue a tu equipo puede usarlo como DNS: no lo expongas a
+  Internet.
+
+![Mini-DNS en marcha](screenshots/22-mini-dns-en-marcha.png)
 
 ## 15. Operaciones de red
 

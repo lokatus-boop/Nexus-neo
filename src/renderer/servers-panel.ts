@@ -1,6 +1,7 @@
-// Panel lateral de servidores integrados (TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog, DHCP).
+// Panel lateral de servidores integrados (TFTP, FTP, SFTP/SCP, HTTP, HTTPS, Syslog, DHCP, DNS).
 import { api } from './api';
 import { el, icon, toast, errMsg, input, checkbox } from './ui';
+import { parseDnsRecords, formatDnsRecords } from '../shared/dns-records';
 import type { DhcpReservation, NetInterfaceInfo, ServerConfig, ServerLogEntry, ServerStatus } from '../shared/types';
 
 type Cfg = ServerConfig & { hasPassword?: boolean };
@@ -13,9 +14,10 @@ const KIND_HINT: Record<ServerConfig['kind'], string> = {
   https: 'Como HTTP pero cifrado con TLS. Sin certificado propio se genera uno autofirmado.',
   syslog: 'Recibe los logs que envían tus equipos de red.',
   dhcp: 'Reparte IP a los equipos de una red de laboratorio o aprovisionamiento (teléfonos IP, PXE, ZTP).',
+  dns: 'DNS ligero: responde con tus nombres locales (y los equipos del DHCP) y reenvía el resto a otro DNS.',
 };
 
-const SCHEME: Record<ServerConfig['kind'], string> = { tftp: 'tftp', ftp: 'ftp', sftp: 'sftp', http: 'http', https: 'https', syslog: 'udp', dhcp: 'dhcp' };
+const SCHEME: Record<ServerConfig['kind'], string> = { tftp: 'tftp', ftp: 'ftp', sftp: 'sftp', http: 'http', https: 'https', syslog: 'udp', dhcp: 'dhcp', dns: 'dns' };
 
 /** Reservas DHCP en texto: una por línea, «MAC IP [nombre]». */
 export function parseReservations(text: string): DhcpReservation[] {
@@ -62,7 +64,7 @@ export class ServersPanel {
     this.logEl = el('div', { class: 'srv-log' });
     this.ipsEl = el('div', { class: 'srv-ips' });
     const filters = el('div', { class: 'srv-filters' });
-    for (const [id, label] of [['all', 'Todo'], ['tftp', 'TFTP'], ['ftp', 'FTP'], ['sftp', 'SFTP/SCP'], ['http', 'HTTP'], ['https', 'HTTPS'], ['syslog', 'Syslog'], ['dhcp', 'DHCP']]) {
+    for (const [id, label] of [['all', 'Todo'], ['tftp', 'TFTP'], ['ftp', 'FTP'], ['sftp', 'SFTP/SCP'], ['http', 'HTTP'], ['https', 'HTTPS'], ['syslog', 'Syslog'], ['dhcp', 'DHCP'], ['dns', 'DNS']]) {
       filters.append(el('button', { class: `chip${id === 'all' ? ' active' : ''}`, 'data-f': id, onclick: () => {
         this.filter = id;
         filters.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', (c as HTMLElement).dataset.f === id));
@@ -175,6 +177,10 @@ export class ServersPanel {
     const card = el('div', { class: `srv-card${running ? ' running' : ''}` }, head);
     if (st?.error && !running) card.append(el('div', { class: 'danger-text small' }, st.error));
     if (c.kind === 'dhcp' && running) card.append(this.leaseTable(st?.leases || []));
+    if (c.kind === 'dns' && running && st?.dnsStats) {
+      const d = st.dnsStats;
+      card.append(el('div', { class: 'hint small srv-dns-stats' }, `${d.queries} consulta(s) · ${d.local} locales · ${d.forwarded} reenviadas${d.failed ? ` · ${d.failed} sin respuesta` : ''}`));
+    }
     if (this.expanded.has(c.id)) card.append(this.form(c, running));
     return card;
   }
@@ -188,20 +194,21 @@ export class ServersPanel {
       bind.append(el('option', { value: v, selected: v === c.bindHost }, l));
     }
     const write = checkbox(c.kind === 'http' || c.kind === 'https' ? 'Permitir subidas (PUT)' : c.kind === 'sftp' ? 'Permitir subidas, borrar y renombrar' : 'Permitir subidas', c.allowWrite);
-    const rows: HTMLElement[] = [
-      el('small', { class: 'hint' }, KIND_HINT[c.kind]),
+    const rows: HTMLElement[] = [el('small', { class: 'hint' }, KIND_HINT[c.kind])];
+    if (c.kind !== 'dns') rows.push(
       el('label', { class: 'srv-row' }, el('span', {}, c.kind === 'syslog' ? 'Carpeta de logs' : c.kind === 'dhcp' ? 'Carpeta de concesiones' : 'Carpeta raíz'),
         el('div', { class: 'row' }, dirInput,
           el('button', { class: 'icon-btn', type: 'button', title: 'Elegir carpeta', onclick: async () => {
             const d = await api.pickDir('Carpeta del servidor', dirInput.value);
             if (d) dirInput.value = d;
           } }, icon('folder', 14)),
-          el('button', { class: 'icon-btn', type: 'button', title: 'Abrir en el explorador', onclick: () => void api.openPath(dirInput.value) }, icon('export', 14)))),
+          el('button', { class: 'icon-btn', type: 'button', title: 'Abrir en el explorador', onclick: () => void api.openPath(dirInput.value) }, icon('export', 14)))));
+    rows.push(
       el('div', { class: 'grid2' },
         el('label', { class: 'srv-row' }, el('span', {}, 'Puerto'), port),
         el('label', { class: 'srv-row' }, el('span', {}, 'Escuchar en'), bind)),
-    ];
-    if (c.kind !== 'syslog' && c.kind !== 'dhcp') rows.push(write.wrap);
+    );
+    if (c.kind !== 'syslog' && c.kind !== 'dhcp' && c.kind !== 'dns') rows.push(write.wrap);
 
     let user: HTMLInputElement | undefined;
     let pass: HTMLInputElement | undefined;
@@ -268,6 +275,33 @@ export class ServersPanel {
         el('small', { class: 'hint warn-text' }, 'Úsalo sólo en una red sin otro servidor DHCP (o aislada): dos servidores en la misma red reparten IP en conflicto. La IP de este equipo en esa red debe ser fija y estar en la misma subred que el rango.'),
       );
     }
+    let dnsRecords: HTMLTextAreaElement | undefined;
+    let dnsDomain: HTMLInputElement | undefined;
+    let dnsUpstream: HTMLInputElement | undefined;
+    let dnsTtl: HTMLInputElement | undefined;
+    let dnsForward: ReturnType<typeof checkbox> | undefined;
+    let dnsDhcp: ReturnType<typeof checkbox> | undefined;
+    let dnsLog: ReturnType<typeof checkbox> | undefined;
+    if (c.kind === 'dns') {
+      dnsDomain = input({ value: c.dnsDomain || '', placeholder: 'p. ej. lab', class: 'mono' });
+      dnsTtl = input({ type: 'number', min: '0', value: String(c.dnsTtl ?? 300) });
+      dnsRecords = el('textarea', { rows: '5', class: 'mono', spellcheck: 'false', placeholder: 'router 192.168.50.1\nnas A 192.168.50.10\nnas AAAA fd00::10\nwww CNAME nas\n*.dev A 192.168.50.20\n@ MX 10 correo\n@ TXT "v=spf1 -all"' }) as HTMLTextAreaElement;
+      dnsRecords.value = formatDnsRecords(c.dnsRecords || []);
+      dnsForward = checkbox('Reenviar lo que no sea local a otro DNS', c.dnsForward !== false);
+      dnsUpstream = input({ value: c.dnsUpstream || '', placeholder: 'Vacío = los DNS del sistema (p. ej. 1.1.1.1, 9.9.9.9)', class: 'mono' });
+      dnsDhcp = checkbox('Resolver los nombres de los equipos del DHCP integrado', c.dnsDhcpNames !== false);
+      dnsLog = checkbox('Anotar cada consulta en el registro', c.dnsLogQueries !== false);
+      rows.push(
+        el('div', { class: 'grid2' }, field('Dominio local', dnsDomain), field('TTL por defecto (s)', dnsTtl)),
+        field('Registros: nombre [A|AAAA|CNAME|PTR|TXT|MX] valor [TTL] (uno por línea)', dnsRecords),
+        el('small', { class: 'hint' }, 'Los nombres sin punto se completan con el dominio local («router» → router.lab) y «@» es el propio dominio. Los PTR (búsqueda inversa) de cada A/AAAA se crean solos. También vale el formato del archivo hosts: «IP nombre».'),
+        dnsForward.wrap,
+        field('DNS superiores (separados por comas, IP o IP:puerto)', dnsUpstream),
+        dnsDhcp.wrap,
+        dnsLog.wrap,
+        el('small', { class: 'hint' }, 'Para que los equipos lo usen, pon la IP de este equipo como DNS (en el DHCP integrado, campo «DNS»). Con «Todas» y el reenvío activado responde a cualquiera que llegue a este equipo: no lo expongas a Internet.'),
+      );
+    }
     let tcp: ReturnType<typeof checkbox> | undefined;
     let toFile: ReturnType<typeof checkbox> | undefined;
     if (c.kind === 'syslog') {
@@ -275,7 +309,8 @@ export class ServersPanel {
       toFile = checkbox('Guardar en archivo diario', c.syslogToFile !== false);
       rows.push(tcp.wrap, toFile.wrap);
     }
-    if (c.kind === 'dhcp') rows.push(el('small', { class: 'hint' }, 'Los equipos sólo buscan DHCP en el puerto 67. En Linux concede el permiso con "sudo setcap cap_net_bind_service=+ep" sobre el ejecutable; en Windows permite la app en el firewall.'));
+    if (c.kind === 'dns') rows.push(el('small', { class: 'hint' }, 'Los equipos preguntan al DNS en el puerto 53. En Linux concede el permiso con "sudo setcap cap_net_bind_service=+ep" sobre el ejecutable (o usa otro puerto para pruebas, p. ej. 5353 con «dig -p 5353»). Si el puerto ya está en uso, puede que el sistema tenga su propio DNS local escuchando: elige entonces una interfaz concreta en «Escuchar en».'));
+    else if (c.kind === 'dhcp') rows.push(el('small', { class: 'hint' }, 'Los equipos sólo buscan DHCP en el puerto 67. En Linux concede el permiso con "sudo setcap cap_net_bind_service=+ep" sobre el ejecutable; en Windows permite la app en el firewall.'));
     else if (c.port < 1024) rows.push(el('small', { class: 'hint' }, 'En Linux los puertos por debajo de 1024 necesitan permisos especiales: si falla, usa otro (p. ej. 6969 para TFTP o 2121 para FTP) o ejecuta "sudo setcap cap_net_bind_service=+ep" sobre el ejecutable.'));
 
     const save = el('button', { class: 'btn primary sm', type: 'button', onclick: async () => {
@@ -300,6 +335,18 @@ export class ServersPanel {
         } catch (e) {
           return toast(errMsg(e), 'error');
         }
+      }
+      if (c.kind === 'dns') {
+        try {
+          draft.dnsRecords = parseDnsRecords(dnsRecords!.value);
+        } catch (e) {
+          return toast(errMsg(e), 'error');
+        }
+        Object.assign(draft, {
+          dnsDomain: dnsDomain!.value.trim().replace(/^\.+|\.+$/g, ''), dnsUpstream: dnsUpstream!.value.trim(),
+          dnsTtl: Math.max(0, Math.round(Number(dnsTtl!.value) || 0)), dnsForward: dnsForward!.box.checked,
+          dnsDhcpNames: dnsDhcp!.box.checked, dnsLogQueries: dnsLog!.box.checked,
+        });
       }
       if (c.kind === 'syslog') Object.assign(draft, { syslogTcp: tcp!.box.checked, syslogToFile: toFile!.box.checked });
       if (!draft.rootDir) return toast('Indica una carpeta.', 'error');

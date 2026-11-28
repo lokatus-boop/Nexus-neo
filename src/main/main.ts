@@ -421,7 +421,7 @@ function registerIpc(): void {
       list = defaultServers();
       await store.saveServers(list);
     } else {
-      // Versiones anteriores no tenían SFTP/SCP, HTTPS ni DHCP.
+      // Versiones anteriores no tenían SFTP/SCP, HTTPS, DHCP ni DNS.
       const merged = addMissingKinds(list);
       if (merged) {
         list = merged;
