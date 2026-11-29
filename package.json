@@ -1,6 +1,6 @@
 {
   "name": "nexus-neo",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Cliente de acceso remoto multiplataforma: SSH, SFTP, Telnet, Mosh, RDP, VNC, serie, túneles, X11, despliegue masivo y respaldos de equipos de red.",
   "main": "dist/main.js",
   "scripts": {
@@ -89,5 +89,14 @@
     "npmRebuild": false,
     "copyright": "© 2026 Luismi Sanz"
   },
-  "homepage": "https://github.com/lokatus-boop/nexus-neo"
+  "homepage": "https://github.com/lokatus-boop/nexus-neo",
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "esbuild@0.28.2": true,
+    "node-pty@1.1.0": true,
+    "@serialport/bindings-cpp@13.0.0": true,
+    "cpu-features@0.0.10": true,
+    "ssh2@1.17.0": true,
+    "electron-winstaller@5.4.0": true
+  }
 }

@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.1
+
+- **Reenvío X11**: el aviso cuando el servidor no exporta `DISPLAY` ya es fiable. Antes se comprobaba en un
+  canal `exec` nuevo, que no pide X11 y por tanto siempre parecía vacío; ahora se comprueba en un canal con
+  reenvío X11 y sólo si el servidor aceptó la petición. Las aplicaciones gráficas (`xclock`, etc.) vuelven a
+  abrirse en el escritorio local.
+
 ## 0.4.0
 
 - **Mini-DNS integrado** en el panel de servidores (`Ctrl+Mayús+E`), por UDP y TCP:

@@ -187,8 +187,10 @@ export class SshConnection extends TerminalConnection {
     void this.tunnels.startAuto();
 
     const x11 = this.cfg.x11 !== false ? this.setupX11(client) : null;
+    let x11Accepted = false;
     try {
       this.stream = await this.openShell(client, cols, rows, x11);
+      x11Accepted = !!x11;
     } catch (e) {
       if (!x11) throw e;
       // El servidor rechazó el reenvío X11 (X11Forwarding no, falta xauth…): abrimos el shell sin él.
@@ -202,6 +204,47 @@ export class SshConnection extends TerminalConnection {
     this.stream.stderr.on('data', (d: Buffer) => this.emitData(d));
     this.stream.on('close', () => client.end());
     this.setState('connected');
+    if (x11Accepted) void this.checkRemoteDisplay(x11!);
+  }
+
+  /**
+   * Comprueba si el servidor exportó DISPLAY en la sesión remota. La cookie y el canal X11 se
+   * gestionan aquí, pero el número de pantalla lo asigna sshd; si falta xauth o X11Forwarding,
+   * el reenvío puede aceptarse sin que DISPLAY llegue a definirse y las apps gráficas fallan
+   * con «Can't open display:» sin pista alguna. El manual promete un aviso en ese caso.
+   */
+  private async checkRemoteDisplay(x11: { protocol: string; cookie: string; screen: number }): Promise<void> {
+    await new Promise<void>((r) => setTimeout(r, 400));
+    // El canal debe pedir X11 también: sshd sólo exporta DISPLAY en sesiones con x11-req.
+    const display = await this.remoteDisplay(x11);
+    if (display === null || display.trim()) return;
+    this.emitData(
+      '\r\n\x1b[33m[X11] El servidor aceptó el reenvío pero no ha definido DISPLAY en la sesión remota. ' +
+        'Comprueba la configuración de sshd y el xauth del servidor.\x1b[0m\r\n',
+    );
+  }
+
+  /** Lee $DISPLAY en el remoto mediante un canal exec con X11; null si no se puede comprobar. */
+  private remoteDisplay(x11: { protocol: string; cookie: string; screen: number }): Promise<string | null> {
+    return new Promise((resolve) => {
+      if (!this.client) return resolve(null);
+      let done = false;
+      const finish = (value: string | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 2000);
+      this.client.exec('printf %s "${DISPLAY-}"', { x11 }, (err, ch) => {
+        if (err) return finish(null);
+        let out = '';
+        ch.on('data', (d: Buffer) => (out += d.toString('utf8')));
+        ch.stderr.on('data', () => undefined);
+        ch.on('close', () => finish(out));
+        ch.on('error', () => finish(null));
+      });
+    });
   }
 
   /** Prepara el reenvío X11: cookie falsa para el remoto y proxy hacia el servidor X local. */
