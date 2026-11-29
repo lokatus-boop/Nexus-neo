@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.4.3
+
+- **Aviso al cerrar**: si hay sesiones abiertas (SSH, terminal local, VNC o RDP), se pregunta si cancelar el
+  cierre o cerrar todas las sesiones y salir del programa.
+
 ## 0.4.2
 
 - **Paneles minimizables**: el panel de sesiones y el panel SFTP se pueden minimizar a una tira estrecha

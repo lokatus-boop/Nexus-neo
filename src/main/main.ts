@@ -41,6 +41,8 @@ let sync: SyncManager;
 let netops: NetOps;
 let plugins: PluginManager;
 let win: BrowserWindow | null = null;
+/** Se activa cuando el usuario ya confirmó el cierre, para no volver a preguntar. */
+let quitting = false;
 const conns = new Map<string, TerminalConnection>();
 const pending = new Map<string, (v: unknown) => void>();
 const servers = new ServerManager();
@@ -189,6 +191,28 @@ function createWindow(): void {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.on('close', (e) => {
+    if (quitting) return;
+    const open = conns.size + vncWindows.size + rdpWindows.size;
+    if (!open || process.env.NEXUS_NEO_SKIP_CLOSE_CONFIRM === '1') return;
+    e.preventDefault();
+    const choice = dialog.showMessageBoxSync(win!, {
+      type: 'question',
+      buttons: ['Cancelar', 'Cerrar sesiones y salir'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Cerrar Nexus Neo',
+      message: `Hay ${open} sesión${open === 1 ? '' : 'es'} abierta${open === 1 ? '' : 's'}.`,
+      detail: '¿Cerrar todas las sesiones y salir del programa, o seguir trabajando?',
+    });
+    if (choice === 0) return;
+    quitting = true;
+    for (const c of conns.values()) c.close();
+    conns.clear();
+    for (const id of [...vncWindows.keys()]) vncWindows.get(id)?.bridge?.close();
+    for (const id of [...rdpWindows.keys()]) rdpWindows.get(id)?.win.close();
+    win!.close();
+  });
   win.on('closed', () => {
     win = null;
     for (const c of conns.values()) c.close();
@@ -214,6 +238,7 @@ function registerIpc(): void {
     versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
   }));
   handle('app:quit', async () => {
+    quitting = true;
     await servers.stopAll().catch(() => undefined);
     app.quit();
   });

@@ -56,7 +56,7 @@ async function main() {
     executablePath,
     args: ['.', '--no-sandbox'],
     // HOME aislado para no tocar ~/.ssh del usuario al probar el generador de claves.
-    env: { ...process.env, NEXUS_NEO_DATA_DIR: dataDir, ...(process.env.RFB_DEBUG ? { NEXUS_NEO_VNC_DEBUG: '1' } : {}), SHELL: '/bin/bash', HOME: fakeHome, USERPROFILE: fakeHome },
+    env: { ...process.env, NEXUS_NEO_DATA_DIR: dataDir, NEXUS_NEO_SKIP_CLOSE_CONFIRM: '1', ...(process.env.RFB_DEBUG ? { NEXUS_NEO_VNC_DEBUG: '1' } : {}), SHELL: '/bin/bash', HOME: fakeHome, USERPROFILE: fakeHome },
   });
   const page = await app.firstWindow();
   const errors: string[] = [];

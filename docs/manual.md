@@ -1,6 +1,6 @@
 # Manual de usuario de Nexus Neo
 
-Versión 0.4.2 · Hecho por Luismi Sanz
+Versión 0.4.3 · Hecho por Luismi Sanz
 
 Nexus Neo es un cliente de acceso remoto para **Windows y Linux** que reúne en una sola ventana con pestañas
 SSH, SFTP, Telnet, Mosh, puerto serie, escritorio remoto (RDP y VNC), túneles SSH, servidores de
@@ -672,6 +672,10 @@ temas y plugins.
 
 **Terminal**: líneas de historial, shell local por defecto, copiar al seleccionar, pegar con clic derecho,
 confirmar al cerrar pestañas remotas y reconexión automática.
+
+Al cerrar la ventana con sesiones abiertas (SSH, terminal local, VNC o RDP) aparece un aviso para elegir
+entre **Cancelar** (seguir trabajando) y **Cerrar sesiones y salir** (termina todas las conexiones y el
+programa).
 
 **Registro de sesiones**: guarda la salida de **todas** las sesiones en archivos (o activa sólo las que
 quieras con «Guardar registro de esta sesión en archivo» en el editor de la sesión). Se crea una carpeta por día; puedes quitar los códigos de color y
