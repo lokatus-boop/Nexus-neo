@@ -23,7 +23,7 @@ alternativa moderna y abierta a las «navajas suizas» de terminal para administ
 
 ## Funcionalidades
 
-### Disponibles en la versión 0.4.1
+### Disponibles en la versión 0.4.2
 
 | Área | Qué incluye |
 | --- | --- |

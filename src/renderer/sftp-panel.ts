@@ -14,7 +14,7 @@ export class SftpPanel {
   private showHidden = false;
   private offProgress: () => void;
 
-  constructor(private readonly connId: string) {
+  constructor(private readonly connId: string, private readonly onMinimize: () => void = () => undefined) {
     this.pathInput = el('input', { class: 'sftp-path', spellcheck: 'false' });
     this.pathInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this.go(this.pathInput.value.trim() || '/');
@@ -37,6 +37,7 @@ export class SftpPanel {
         btn('download', 'Descargar selección', () => void this.download()),
         btn('newFolder', 'Nueva carpeta', () => void this.mkdir()),
         hiddenBtn,
+        btn('chevronsRight', 'Minimizar panel SFTP (Ctrl+Mayús+S)', () => this.onMinimize()),
       ),
       this.pathInput,
       this.listEl,

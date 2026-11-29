@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.2
+
+- **Paneles minimizables**: el panel de sesiones y el panel SFTP se pueden minimizar a una tira estrecha
+  (botón dentro de cada panel, botón en la barra de herramientas o `Ctrl+Mayús+B` / `Ctrl+Mayús+S`) para que
+  el terminal ocupe casi toda la pantalla. La tira sirve para restaurarlos y la preferencia se recuerda
+  entre arranques. Se conserva el ancho elegido para el SFTP.
+
 ## 0.4.1
 
 - **Reenvío X11**: el aviso cuando el servidor no exporta `DISPLAY` ya es fiable. Antes se comprobaba en un

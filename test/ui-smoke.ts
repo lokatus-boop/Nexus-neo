@@ -133,6 +133,28 @@ async function main() {
   await page.screenshot({ path: join(shots, '03-ssh-sftp.png') });
   console.log('✔ SSH + SFTP + monitor');
 
+  // Minimizar/restaurar los paneles laterales
+  const sidebarW0 = await page.locator('#sidebar').evaluate((e) => e.getBoundingClientRect().width);
+  await page.click('#btn-sidebar');
+  await page.waitForFunction(() => document.body.classList.contains('no-sidebar'));
+  await page.waitForTimeout(200);
+  const sidebarW1 = await page.locator('#sidebar').evaluate((e) => e.getBoundingClientRect().width);
+  assert.ok(sidebarW1 < sidebarW0 / 2, `El panel de sesiones no se minimizó: ${sidebarW0} -> ${sidebarW1}`);
+  await page.screenshot({ path: join(shots, '15-sesiones-minimizado.png') });
+  await page.click('.sidebar-rail');
+  await page.waitForFunction(() => !document.body.classList.contains('no-sidebar'));
+
+  const sftpW0 = await page.locator('.pane:not(.hidden) .sftp-wrap').evaluate((e) => e.getBoundingClientRect().width);
+  await page.click('.pane:not(.hidden) .sftp-toolbar button[title*="Minimizar"]');
+  await page.waitForFunction(() => document.querySelector('.pane:not(.hidden) .sftp-wrap')?.classList.contains('min'));
+  await page.waitForTimeout(200);
+  const sftpW1 = await page.locator('.pane:not(.hidden) .sftp-wrap').evaluate((e) => e.getBoundingClientRect().width);
+  assert.ok(sftpW1 < sftpW0 / 2, `El panel SFTP no se minimizó: ${sftpW0} -> ${sftpW1}`);
+  await page.screenshot({ path: join(shots, '16-sftp-minimizado.png') });
+  await page.click('.pane:not(.hidden) .sftp-rail');
+  await page.waitForFunction(() => !document.querySelector('.pane:not(.hidden) .sftp-wrap')?.classList.contains('min'));
+  console.log('✔ paneles de sesiones y SFTP se minimizan y restauran');
+
   // Editor SFTP integrado
   await page.dblclick('.sftp-row:has-text("config.yaml")');
   await page.waitForSelector('.modal textarea.editor');

@@ -53,6 +53,17 @@ const LAYOUT_LABEL: Record<Layout, string> = { single: 'Una pestaña', cols2: 'D
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
+/** Minimiza/restaura el panel de sesiones y recuerda la preferencia. */
+function setSidebarMin(min: boolean): void {
+  document.body.classList.toggle('no-sidebar', min);
+  localStorage.setItem('sidebarMin', min ? '1' : '0');
+  $('#btn-sidebar')?.setAttribute('title', min
+    ? 'Mostrar sesiones (Ctrl+Mayús+B)'
+    : 'Minimizar panel de sesiones (Ctrl+Mayús+B)');
+}
+function toggleSidebar(): void { setSidebarMin(!document.body.classList.contains('no-sidebar')); }
+if (localStorage.getItem('sidebarMin') === '1') document.body.classList.add('no-sidebar');
+
 // ---------------------------------------------------------------------------
 // Pestañas
 
@@ -691,6 +702,8 @@ async function palette(): Promise<void> {
     { label: 'Nueva sesión…', sub: 'Acción', run: () => void newSession() },
     { label: 'Terminal local', sub: 'Acción', run: () => void openLocal() },
     { label: 'Multi-ejecución', sub: 'Acción', run: toggleMultiExec },
+    { label: 'Minimizar/mostrar panel de sesiones', sub: 'Vista', run: toggleSidebar },
+    { label: 'Minimizar/mostrar panel SFTP', sub: 'Vista', run: () => void state.active?.toggleSftp() },
     ...(Object.keys(LAYOUT_CELLS) as Layout[]).map((l) => ({ label: `Vista: ${LAYOUT_LABEL[l]}`, sub: 'Vista', run: () => setLayout(l) })),
     { label: 'Macros…', sub: 'Acción', run: () => void macrosDialog() },
     { label: 'Túneles SSH…', sub: 'Acción', run: () => void tunnelsDialog() },
@@ -829,7 +842,7 @@ function renderWelcome(): void {
       recent.length ? el('div', { class: 'welcome-recent' }, el('h3', {}, 'Sesiones'), ...recent.map((s) =>
         el('button', { class: 'recent', onclick: () => void openSession(s) }, icon(kindIcon(s.kind), 14), el('span', {}, s.name), el('small', {}, s.host || s.serialPath || s.kind)))) : null,
       el('div', { class: 'shortcuts' },
-        ...[['Ctrl+Mayús+D', 'Vista dividida'], ['Ctrl+Mayús+E', 'Servidores'], ['Ctrl+Mayús+T', 'Terminal local'], ['Ctrl+Mayús+W', 'Cerrar pestaña'], ['Ctrl+Tab', 'Siguiente pestaña'], ['Ctrl+Mayús+M', 'Multi-ejecución'], ['Ctrl+Mayús+F', 'Buscar'], ['Ctrl+Mayús+B', 'Panel lateral'], ['Ctrl+Mayús+S', 'Panel SFTP'], ['Ctrl+ +/-', 'Zoom']]
+        ...[['Ctrl+Mayús+D', 'Vista dividida'], ['Ctrl+Mayús+E', 'Servidores'], ['Ctrl+Mayús+T', 'Terminal local'], ['Ctrl+Mayús+W', 'Cerrar pestaña'], ['Ctrl+Tab', 'Siguiente pestaña'], ['Ctrl+Mayús+M', 'Multi-ejecución'], ['Ctrl+Mayús+F', 'Buscar'], ['Ctrl+Mayús+B', 'Minimizar sesiones'], ['Ctrl+Mayús+S', 'Minimizar SFTP'], ['Ctrl+ +/-', 'Zoom']]
           .map(([k, d]) => el('div', {}, el('kbd', {}, k), el('span', {}, d)))),
       el('p', { class: 'welcome-foot' },
         `Nexus Neo ${state.info?.version ?? ''} · Hecho por ${AUTHOR} · `,
@@ -859,7 +872,7 @@ function buildLayout(): void {
     el('div', { id: 'app' },
       el('header', { id: 'toolbar' },
         el('div', { class: 'brand' }, logo(24), el('span', {}, 'Nexus Neo')),
-        tbtn('btn-sidebar', 'sidebar', 'Mostrar/ocultar sesiones (Ctrl+Mayús+B)', () => document.body.classList.toggle('no-sidebar')),
+        tbtn('btn-sidebar', 'sidebar', 'Minimizar panel de sesiones (Ctrl+Mayús+B)', toggleSidebar),
         tbtn('btn-new', 'plus', 'Nueva sesión', () => void newSession()),
         tbtn('btn-local', 'terminal', 'Terminal local (Ctrl+Mayús+T)', () => void openLocal()),
         qc,
@@ -881,7 +894,8 @@ function buildLayout(): void {
       el('div', { id: 'main' },
         el('aside', { id: 'sidebar' },
           el('div', { class: 'sidebar-head' }, search,
-            el('button', { class: 'icon-btn', title: 'Nueva sesión', onclick: () => void newSession() }, icon('plus', 16))),
+            el('button', { class: 'icon-btn', title: 'Nueva sesión', onclick: () => void newSession() }, icon('plus', 16)),
+            el('button', { class: 'icon-btn', title: 'Minimizar panel de sesiones (Ctrl+Mayús+B)', onclick: () => setSidebarMin(true) }, icon('chevronsLeft', 16))),
           el('div', { id: 'session-tree' }),
           el('div', { class: 'sidebar-foot' },
             el('button', { class: 'icon-btn', title: 'Importar ~/.ssh/config', onclick: () => void importSessions('ssh-config') }, icon('import', 16)),
@@ -890,6 +904,7 @@ function buildLayout(): void {
               if (await api.sessions.export()) toast('Sesiones exportadas', 'ok');
             } }, icon('export', 16)),
           ),
+          el('button', { class: 'sidebar-rail', title: 'Mostrar sesiones (Ctrl+Mayús+B)', onclick: () => setSidebarMin(false) }, icon('chevronsRight', 16), el('span', {}, 'Sesiones')),
         ),
         el('section', { id: 'workspace' },
           el('nav', { id: 'tabbar' }),
@@ -900,6 +915,7 @@ function buildLayout(): void {
       el('footer', { id: 'statusbar' }, el('span', { id: 'status-left' }), el('span', { class: 'spacer' }), el('span', { id: 'status-plugins' }), el('span', { id: 'status-right' })),
     ),
   );
+  setSidebarMin(document.body.classList.contains('no-sidebar'));
 }
 
 function bindShortcuts(): void {
@@ -911,7 +927,7 @@ function bindShortcuts(): void {
     if (mod && k === 'KeyT') void openLocal();
     else if (mod && k === 'KeyW') state.active && void closeTab(state.active);
     else if (mod && k === 'KeyK') void palette();
-    else if (mod && k === 'KeyB') document.body.classList.toggle('no-sidebar');
+    else if (mod && k === 'KeyB') toggleSidebar();
     else if (mod && k === 'KeyM') toggleMultiExec();
     else if (mod && k === 'KeyS') void state.active?.toggleSftp();
     else if (mod && k === 'KeyE') void serversPanel.toggle();

@@ -31,6 +31,7 @@ export class Tab {
   private searchBar: HTMLElement;
   private sftp: SftpPanel | null = null;
   private sftpWrap: HTMLElement;
+  private sftpRail: HTMLElement;
   private ro: ResizeObserver;
   private monitorTimer: number | undefined;
   private titleEl: HTMLElement;
@@ -59,7 +60,9 @@ export class Tab {
     this.termHost = el('div', { class: 'term-host' });
     this.statusEl = el('span', { class: 'pane-status' });
     this.monitorEl = el('span', { class: 'pane-monitor' });
-    this.sftpWrap = el('div', { class: 'sftp-wrap hidden' });
+    this.sftpRail = el('button', { class: 'sftp-rail', title: 'Mostrar panel SFTP (Ctrl+Mayús+S)', onclick: () => void this.minimizeSftp(false) },
+      icon('chevronsLeft', 16), el('span', {}, 'SFTP'));
+    this.sftpWrap = el('div', { class: 'sftp-wrap hidden' }, this.sftpRail);
     const searchInput = el('input', { placeholder: 'Buscar en el terminal…', spellcheck: 'false' });
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -144,8 +147,9 @@ export class Tab {
     await api.conn.close(this.connId);
     this.sftp?.destroy();
     this.sftp = null;
-    this.sftpWrap.replaceChildren();
+    this.sftpWrap.replaceChildren(this.sftpRail);
     this.sftpWrap.classList.add('hidden');
+    this.sftpWrap.classList.remove('min');
     this.term.write('\r\n\x1b[90m— Reconectando —\x1b[0m\r\n');
     await this.connect();
   }
@@ -252,14 +256,36 @@ export class Tab {
 
   async toggleSftp(force?: boolean): Promise<void> {
     if (this.session.kind !== 'ssh') return;
-    const show = force ?? this.sftpWrap.classList.contains('hidden');
-    this.sftpWrap.classList.toggle('hidden', !show);
-    if (show && !this.sftp && this.state === 'connected') {
-      this.sftp = new SftpPanel(this.connId);
-      this.sftpWrap.replaceChildren(this.sftp.root, el('div', { class: 'sftp-resizer' }));
-      this.enableResizer();
-      await this.sftp.init();
+    if (this.sftpWrap.classList.contains('hidden')) {
+      // Primera apertura: se muestra el panel completo (o minimizado si ya se pidió así).
+      this.sftpWrap.classList.remove('hidden');
+      if (localStorage.getItem('sftpMin') === '1') {
+        this.sftpWrap.classList.add('min');
+        this.sftpWrap.style.width = '';
+      }
+      if (!this.sftp && this.state === 'connected') {
+        this.sftp = new SftpPanel(this.connId, () => this.minimizeSftp(true));
+        this.sftpWrap.append(this.sftp.root, el('div', { class: 'sftp-resizer' }));
+        this.enableResizer();
+        await this.sftp.init();
+      }
+      this.doFit();
+      return;
     }
+    await this.minimizeSftp(!this.sftpWrap.classList.contains('min'));
+  }
+
+  /** Minimiza el panel SFTP a una tira estrecha para dar todo el espacio al terminal. */
+  async minimizeSftp(min: boolean): Promise<void> {
+    const wasMin = this.sftpWrap.classList.contains('min');
+    if (min && !wasMin) {
+      this.sftpWrap.dataset.width = this.sftpWrap.style.width;
+      this.sftpWrap.style.width = '';
+    } else if (!min && wasMin) {
+      this.sftpWrap.style.width = this.sftpWrap.dataset.width || '';
+    }
+    this.sftpWrap.classList.toggle('min', min);
+    localStorage.setItem('sftpMin', min ? '1' : '0');
     this.doFit();
   }
 

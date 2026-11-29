@@ -50,8 +50,15 @@ input, select, textarea, button { font: inherit; color: inherit; }
 
 /* ---------- Layout principal ---------- */
 #main { flex: 1; display: flex; min-height: 0; }
-#sidebar { width: 260px; flex: none; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); }
-body.no-sidebar #sidebar { display: none; }
+#sidebar { width: 260px; flex: none; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); transition: width .12s ease; }
+body.no-sidebar #sidebar { width: 34px; }
+body.no-sidebar #sidebar .sidebar-head,
+body.no-sidebar #sidebar #session-tree,
+body.no-sidebar #sidebar .sidebar-foot { display: none; }
+body.no-sidebar #sidebar .sidebar-rail { display: flex; }
+.sidebar-rail { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0; color: var(--muted); }
+.sidebar-rail span { writing-mode: vertical-rl; font-size: 11px; letter-spacing: .5px; }
+.sidebar-rail:hover { color: var(--text); background: var(--panel2); }
 .sidebar-head { display: flex; gap: 6px; padding: 8px; }
 .tree-search { flex: 1; height: 28px; padding: 0 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; outline: none; }
 .tree-search:focus { border-color: var(--accent); }
@@ -105,9 +112,16 @@ body.multiexec #tabbar { box-shadow: inset 0 -2px 0 var(--warn); }
 .term-search input { width: 240px; background: transparent; border: none; outline: none; }
 
 /* ---------- SFTP ---------- */
-.sftp-wrap { position: relative; width: 340px; flex: none; display: flex; background: var(--panel); border-right: 1px solid var(--border); }
+.sftp-wrap { position: relative; width: 340px; flex: none; display: flex; background: var(--panel); border-right: 1px solid var(--border); transition: width .12s ease; }
+.sftp-wrap.min { width: 34px; }
+.sftp-wrap.min .sftp-panel,
+.sftp-wrap.min .sftp-resizer { display: none; }
+.sftp-wrap.min .sftp-rail { display: flex; }
 .sftp-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .sftp-resizer { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
+.sftp-rail { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0; color: var(--muted); }
+.sftp-rail span { writing-mode: vertical-rl; font-size: 11px; letter-spacing: .5px; }
+.sftp-rail:hover { color: var(--text); background: var(--panel2); }
 .sftp-toolbar { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--border); }
 .sftp-path { margin: 6px; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-family: var(--font-mono); font-size: 12px; outline: none; }
 .sftp-path:focus { border-color: var(--accent); }

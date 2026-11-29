@@ -1,6 +1,6 @@
 # Manual de usuario de Nexus Neo
 
-Versión 0.4.1 · Hecho por Luismi Sanz
+Versión 0.4.2 · Hecho por Luismi Sanz
 
 Nexus Neo es un cliente de acceso remoto para **Windows y Linux** que reúne en una sola ventana con pestañas
 SSH, SFTP, Telnet, Mosh, puerto serie, escritorio remoto (RDP y VNC), túneles SSH, servidores de
@@ -140,6 +140,9 @@ desactivar en Ajustes). También puedes pulsar `R` en una pestaña desconectada.
 ## 6. Explorador SFTP
 
 En una pestaña SSH pulsa el botón de carpeta o `Ctrl+Mayús+S` para abrir el panel SFTP junto al terminal.
+El botón «minimizar» del panel (o `Ctrl+Mayús+S` otra vez) lo reduce a una tira estrecha para dejar todo el
+espacio al terminal; pulsa la tira para restaurarlo. Lo mismo puedes hacer con el panel de sesiones desde su
+cabecera o con `Ctrl+Mayús+B`. Ambos estados se recuerdan al reiniciar.
 
 ![SSH con el explorador SFTP](screenshots/03-ssh-sftp.png)
 
