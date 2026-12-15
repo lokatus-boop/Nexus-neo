@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.4.4
+
+- **Importación de MobaXterm**: sesiones guardadas (SSH, SFTP, Telnet, RDP, VNC, serie y Mosh) y túneles de
+  `MobaXterm.ini` (o exportaciones `.mxtsessions`/`.moba`) con sus carpetas, gateways SSH (como saltos),
+  reenvío X11 y claves privadas. Los túneles se adjuntan a la sesión SSH coincitante; los no emparejados se
+  listan como aviso. Las contraseñas no se importan (MobaXterm las guarda cifradas y el parser no las lee);
+  los tipos sin equivalente (FTP, Rsh, XDMCP, explorador…) se omiten con su conteo. Botón en el pie del panel
+  de servidores y en la pantalla de bienvenida.
+
 ## 0.4.3
 
 - **Aviso al cerrar**: si hay sesiones abiertas (SSH, terminal local, VNC o RDP), se pregunta si cancelar el

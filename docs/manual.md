@@ -73,8 +73,8 @@ La primera vez aparece el **aviso legal**: el programa se proporciona tal cual y
 tuya. Marca la casilla y pulsa **Aceptar y continuar** (si eliges **Salir**, la aplicación se cierra y te lo
 volverá a preguntar).
 
-Después verás la pantalla de bienvenida con accesos a **Nueva sesión**, **Terminal local** e **Importar
-~/.ssh/config**.
+Después verás la pantalla de bienvenida con accesos a **Nueva sesión**, **Terminal local**, **Importar
+~/.ssh/config** e **Importar de MobaXterm**.
 
 ![Pantalla de bienvenida](screenshots/01-bienvenida.png)
 
@@ -109,6 +109,12 @@ host, puerto y usuario. Las contraseñas se guardan **sólo en la bóveda**, nun
 
 - **Importar `~/.ssh/config`**: crea una sesión por cada `Host` con su usuario, puerto, clave, `ProxyJump`,
   `ForwardX11` y reenvíos `LocalForward`/`RemoteForward`/`DynamicForward`.
+- **Importar de MobaXterm** (icono del pie del panel de sesiones o botón de la bienvenida): lee
+  `MobaXterm.ini` o una exportación `.mxtsessions`/`.moba` e importa tus sesiones guardadas (SSH, SFTP,
+  Telnet, RDP, VNC, serie y Mosh) con sus carpetas, gateways SSH (convertidos en saltos), reenvío X11 y rutas
+  de claves, y los **túneles guardados**, que se adjuntan a la sesión SSH coincitante. Las contraseñas no se
+  importan (MobaXterm las guarda cifradas); los tipos sin equivalente (FTP, explorador…) se omiten y se avisa
+  de lo que no se pudo traducir.
 - **Exportar / importar**: los iconos de la parte inferior del panel exportan tus sesiones a un JSON (sin
   contraseñas) e importan una exportación de Nexus Neo.
 - **Duplicar** una sesión desde el menú contextual para crear otra parecida.

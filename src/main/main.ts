@@ -23,7 +23,7 @@ import { SessionLogger } from './session-log';
 import { generateKey, installPublicKey, listKeys, sshDir, KeyType } from './keys';
 import { checkKeyPermissions, importKeyFile, protectKeyFile } from './key-perms';
 import { ServerManager, defaultServers, listInterfaces, addMissingKinds } from './servers/manager';
-import { buildNexusExport, parseNexusExport, parseSshConfig } from './importers';
+import { buildNexusExport, parseMobaXterm, parseNexusExport, parseSshConfig } from './importers';
 import type { AuthPrompt, BackupJob, ConfigTemplate, PluginPermission, ThemeDef, DeployJob, HostKeyPrompt, Macro, OpenRequest, SecretEntry, ServerConfig, SessionConfig, Settings, TunnelConfig } from '../shared/types';
 
 // ---------------------------------------------------------------------------
@@ -259,19 +259,46 @@ function registerIpc(): void {
     await vault.remove(id);
   });
   handle('sessions:hasSecret', (id: string) => vault.has(id));
-  handle('sessions:import', async (kind: 'ssh-config' | 'file') => {
+  handle('sessions:import', async (kind: 'ssh-config' | 'file' | 'mobaxterm') => {
     let sessions: SessionConfig[];
+    let skipped = 0;
+    let warnings: string[] = [];
     if (kind === 'ssh-config') {
       const path = join(homedir(), '.ssh', 'config');
       if (!existsSync(path)) throw new Error(`No se encontró ${path}`);
       sessions = parseSshConfig(await fs.readFile(path, 'utf8'));
+    } else if (kind === 'mobaxterm') {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Importar de MobaXterm',
+        filters: [
+          { name: 'MobaXterm', extensions: ['ini', 'mobaconf', 'mxtsessions', 'moba'] },
+          { name: 'Todos los archivos', extensions: ['*'] },
+        ],
+        properties: ['openFile'],
+      });
+      if (r.canceled || !r.filePaths[0]) return { imported: 0, skipped: 0, sessions: [] };
+      // MobaXterm escribe CP1252; las versiones nuevas pueden usar UTF-8.
+      const buf = await fs.readFile(r.filePaths[0]);
+      let text: string;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        text = new TextDecoder('windows-1252').decode(buf);
+      }
+      const res = parseMobaXterm(text);
+      sessions = res.sessions;
+      skipped = res.skipped;
+      warnings = [
+        ...res.warnings,
+        ...res.unmatchedTunnels.map((t) => `Túnel «${t.name}»: no se importó porque no hay ninguna sesión importada para ${t.sshUser ? `${t.sshUser}@` : ''}${t.sshHost}:${t.sshPort}.`),
+      ];
     } else {
       const r = await dialog.showOpenDialog(win!, { title: 'Importar sesiones', filters: [{ name: 'Nexus Neo', extensions: ['json'] }], properties: ['openFile'] });
       if (r.canceled || !r.filePaths[0]) return { imported: 0, skipped: 0, sessions: [] };
       sessions = parseNexusExport(await fs.readFile(r.filePaths[0], 'utf8'));
     }
     await store.addSessions(sessions);
-    return { imported: sessions.length, skipped: 0, sessions };
+    return { imported: sessions.length, skipped, sessions, warnings };
   });
   handle('sessions:export', async () => {
     const r = await dialog.showSaveDialog(win!, { title: 'Exportar sesiones', defaultPath: 'nexus-neo-sesiones.json' });

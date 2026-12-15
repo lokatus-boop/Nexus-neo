@@ -28,7 +28,7 @@ alternativa moderna y abierta a las «navajas suizas» de terminal para administ
 | Área | Qué incluye |
 | --- | --- |
 | **Sesiones en pestañas** | Pestañas ilimitadas, reordenables, renombrables, con color por sesión, estado de conexión, duplicar, reconectar (tecla `R` tras desconexión) y guardar la salida en un archivo. |
-| **Gestor de sesiones** | Árbol por carpetas, filtro instantáneo, editar/duplicar/eliminar, exportar e importar (formato JSON propio, sin contraseñas) e **importación de `~/.ssh/config`** (incluye `ProxyJump`, `ForwardX11` y reenvíos). |
+| **Gestor de sesiones** | Árbol por carpetas, filtro instantáneo, editar/duplicar/eliminar, exportar e importar (formato JSON propio, sin contraseñas), **importación de `~/.ssh/config`** (incluye `ProxyJump`, `ForwardX11` y reenvíos) y de **MobaXterm** (`MobaXterm.ini`: sesiones, carpetas, gateways y túneles guardados, sin contraseñas). |
 | **SSH** | Contraseña, clave privada (con frase de paso), agente SSH (OpenSSH/Pageant en Windows), keyboard-interactive/2FA, keepalive, `TERM` configurable, verificación de huella del host (TOFU) con **aviso de posible ataque MITM** si la clave cambia. |
 | **Bastiones (ProxyJump)** | Saltos encadenados a través de otras sesiones guardadas. |
 | **Explorador SFTP** | Panel lateral redimensionable junto al terminal: navegar, subir/descargar (también carpetas completas y arrastrar y soltar desde el escritorio), barra de progreso, crear carpetas, renombrar, borrar, `chmod`, copiar ruta y **editar archivos remotos en el momento**. |
@@ -86,7 +86,7 @@ Próximas funciones:
 - [ ] Ampliar la API de plugins (nuevos protocolos y paneles).
 - [ ] SFTP que **sigue la carpeta del terminal**, cola de transferencias en paralelo y reanudación.
 - [ ] **Herramientas de red**: escáner de puertos y ping/traceroute gráficos.
-- [ ] **Importación de sesiones** desde otras herramientas (archivos de exportación de clientes populares, PuTTY desde el registro de Windows).
+- [ ] **Importación de sesiones** desde otras herramientas (PuTTY desde el registro de Windows, exportaciones de otros clientes populares).
 - [ ] Integración con el almacén de credenciales del sistema (Windows Credential Manager / libsecret) y llaves FIDO2.
 - [ ] Personalizador de marca para despliegues corporativos (logo, ajustes predefinidos).
 - [ ] Firmado de código y actualizaciones automáticas.
@@ -147,7 +147,7 @@ src/
     sync*.ts       Sincronización cifrada entre equipos (carpeta o SFTP)
     plugins.ts     Instalación, manifiestos y almacenamiento de plugins
     sftp-ops.ts    Operaciones SFTP de alto nivel
-    importers.ts   Importación de ~/.ssh/config y exportaciones propias
+    importers.ts   Importación de ~/.ssh/config, MobaXterm y exportaciones propias
     servers/       Servidores integrados TFTP, FTP, SFTP/SCP, HTTP/HTTPS, Syslog, DHCP y DNS
     keys.ts        Generación de claves e instalación en authorized_keys
     session-log.ts Registro de sesiones a archivo

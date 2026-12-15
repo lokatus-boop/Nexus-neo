@@ -724,6 +724,7 @@ async function palette(): Promise<void> {
     { label: 'Respaldos de configuración…', sub: 'Red', run: () => void openNetops('backups') },
     { label: 'Acerca de Nexus Neo', sub: 'Ayuda', run: () => void aboutDialog(state.info!) },
     { label: 'Importar ~/.ssh/config', sub: 'Acción', run: () => void importSessions('ssh-config') },
+    { label: 'Importar sesiones y túneles de MobaXterm…', sub: 'Acción', run: () => void importSessions('mobaxterm') },
     ...state.macros.map((m) => ({ label: `Ejecutar macro: ${m.name}`, sub: 'Macro', run: () => void playMacro(m) })),
     ...state.tabs.map((t) => ({ label: `Ir a pestaña: ${t.title}`, sub: 'Pestaña', run: () => activate(t) })),
   ];
@@ -818,10 +819,13 @@ async function openLocal(): Promise<void> {
   await openSession({ id: `local-${uid()}`, name: 'Local', folder: '', kind: 'local' });
 }
 
-async function importSessions(kind: 'ssh-config' | 'file'): Promise<void> {
+async function importSessions(kind: 'ssh-config' | 'file' | 'mobaxterm'): Promise<void> {
   try {
     const r = await api.sessions.import(kind);
-    if (r.imported) toast(`${r.imported} sesión(es) importada(s)`, 'ok');
+    if (r.imported) toast(`${r.imported} sesión(es) importada(s)${r.skipped ? ` · ${r.skipped} omitida(s)` : ''}`, 'ok');
+    const warnings = r.warnings ?? [];
+    for (const w of warnings.slice(0, 3)) toast(w, 'info', 9000);
+    if (warnings.length > 3) toast(`…y ${warnings.length - 3} aviso(s) más`, 'info', 9000);
     await reloadSessions();
   } catch (e) {
     toast(errMsg(e), 'error');
@@ -837,6 +841,7 @@ function renderWelcome(): void {
         el('button', { class: 'card-btn', onclick: () => void newSession() }, icon('plus', 22), el('strong', {}, 'Nueva sesión'), el('small', {}, 'SSH, Mosh, Telnet, serie, RDP, VNC…')),
         el('button', { class: 'card-btn', onclick: () => void openLocal() }, icon('terminal', 22), el('strong', {}, 'Terminal local'), el('small', {}, 'Ctrl+Mayús+T')),
         el('button', { class: 'card-btn', onclick: () => void importSessions('ssh-config') }, icon('import', 22), el('strong', {}, 'Importar ~/.ssh/config'), el('small', {}, 'Trae tus hosts existentes')),
+        el('button', { class: 'card-btn', onclick: () => void importSessions('mobaxterm') }, icon('import', 22), el('strong', {}, 'Importar de MobaXterm'), el('small', {}, 'Sesiones y túneles guardados')),
         el('button', { class: 'card-btn', onclick: () => void palette() }, icon('search', 22), el('strong', {}, 'Ir a…'), el('small', {}, 'Ctrl+Mayús+K')),
       ),
       recent.length ? el('div', { class: 'welcome-recent' }, el('h3', {}, 'Sesiones'), ...recent.map((s) =>
@@ -899,6 +904,7 @@ function buildLayout(): void {
           el('div', { id: 'session-tree' }),
           el('div', { class: 'sidebar-foot' },
             el('button', { class: 'icon-btn', title: 'Importar ~/.ssh/config', onclick: () => void importSessions('ssh-config') }, icon('import', 16)),
+            el('button', { class: 'icon-btn', title: 'Importar sesiones y túneles de MobaXterm (MobaXterm.ini)', onclick: () => void importSessions('mobaxterm') }, icon('import', 16)),
             el('button', { class: 'icon-btn', title: 'Importar exportación de Nexus Neo', onclick: () => void importSessions('file') }, icon('file', 16)),
             el('button', { class: 'icon-btn', title: 'Exportar sesiones (sin contraseñas)', onclick: async () => {
               if (await api.sessions.export()) toast('Sesiones exportadas', 'ok');

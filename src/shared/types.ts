@@ -199,6 +199,8 @@ export interface ImportResult {
   imported: number;
   skipped: number;
   sessions: SessionConfig[];
+  /** Avisos de cosas que no se pudieron importar del todo (p. ej. túneles huérfanos). */
+  warnings?: string[];
 }
 
 // ---------------------------------------------------------------------------
