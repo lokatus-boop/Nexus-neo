@@ -68,12 +68,13 @@ body.no-sidebar #sidebar .sidebar-rail { display: flex; }
 .tree-folder .chev { width: 10px; transition: transform .12s; }
 .tree-folder.collapsed .chev { transform: rotate(-90deg); }
 .tree-folder .count { margin-left: auto; font-size: 10px; opacity: .7; }
+.tree-folder .tree-name { flex: 1; min-width: 0; }
 .tree-item { display: grid; grid-template-columns: 18px 1fr; grid-template-rows: auto auto; column-gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; outline: none; }
-.tree-item.nested { padding-left: 22px; }
 .tree-item:hover, .tree-item:focus { background: var(--panel2); }
 .tree-item .kind-badge { grid-row: span 2; align-self: center; color: var(--accent); }
 .tree-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); }
+.tree-folder.drop-target, .tree-item.drop-target, #session-tree.drop-root { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--panel2); }
 .sidebar-foot { display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); }
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }

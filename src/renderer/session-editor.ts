@@ -2,6 +2,7 @@
 import { api, uid } from './api';
 import { el, field, input, select, checkbox, modal, icon, toast } from './ui';
 import { DEFAULT_PORTS } from './quick-connect';
+import { normalizeFolderPath } from '../shared/folders';
 import { ensureKeyPermissions } from './keys-dialog';
 import type { Macro, SessionConfig, SessionKind, TunnelConfig, VaultStatus } from '../shared/types';
 
@@ -218,7 +219,7 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
         const out: SessionConfig = {
           id: s.id,
           name: name.value.trim() || (needsHost ? host.value.trim() : KIND_LABEL[k]),
-          folder: folder.value.trim().replace(/^\/+|\/+$/g, ''),
+          folder: normalizeFolderPath(folder.value),
           kind: k,
           color: useColor.box.checked ? color.value : undefined,
           logSession: logSession.box.checked || undefined,

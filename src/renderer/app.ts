@@ -13,6 +13,7 @@ import { pluginsDialog, startPlugins } from './plugins-dialog';
 import { ServersPanel } from './servers-panel';
 import { aboutDialog, ensureDisclaimerAccepted, logo } from './about';
 import { AUTHOR } from '../shared/legal';
+import { normalizeFolderPath, folderBase, folderParent, isInside } from '../shared/folders';
 import { keysDialog } from './keys-dialog';
 import { syncDialog } from './sync-dialog';
 import { netopsDialog } from './netops-dialog';
@@ -252,65 +253,306 @@ function cycleTab(dir: number): void {
 }
 
 // ---------------------------------------------------------------------------
-// Barra lateral: árbol de sesiones
+// Barra lateral: árbol de sesiones (carpetas anidadas, renombrar y mover)
+
+interface FolderNode {
+  /** Ruta completa desde la raíz («Producción/Web»). */
+  path: string;
+  /** Último segmento («Web»). */
+  name: string;
+  /** Profundidad: 1 para las carpetas de primer nivel. */
+  depth: number;
+  children: Map<string, FolderNode>;
+  sessions: SessionConfig[];
+}
+
+const DND_SESSION = 'text/nexus-session';
+const DND_FOLDER = 'text/nexus-folder';
+
+function buildFolderTree(sessions: SessionConfig[]): FolderNode {
+  const root: FolderNode = { path: '', name: '', depth: 0, children: new Map(), sessions: [] };
+  for (const s of sessions) {
+    let node = root;
+    for (const seg of normalizeFolderPath(s.folder).split('/').filter(Boolean)) {
+      let child = node.children.get(seg);
+      if (!child) {
+        child = { path: node.path ? `${node.path}/${seg}` : seg, name: seg, depth: node.depth + 1, children: new Map(), sessions: [] };
+        node.children.set(seg, child);
+      }
+      node = child;
+    }
+    node.sessions.push(s);
+  }
+  return root;
+}
+
+/** Sesiones de la carpeta y de todas sus subcarpetas. */
+function folderTotal(n: FolderNode): number {
+  return n.sessions.length + [...n.children.values()].reduce((acc, c) => acc + folderTotal(c), 0);
+}
+
+/** Todas las rutas de carpeta existentes, para autocompletar los diálogos. */
+function allFolderPaths(): string[] {
+  const out: string[] = [];
+  const walk = (n: FolderNode): void => {
+    for (const c of n.children.values()) {
+      out.push(c.path);
+      walk(c);
+    }
+  };
+  walk(buildFolderTree(state.sessions));
+  return out.sort((a, b) => a.localeCompare(b));
+}
+
+function hasDndPayload(e: DragEvent): boolean {
+  const t = e.dataTransfer?.types;
+  return !!t && (t.includes(DND_SESSION) || t.includes(DND_FOLDER));
+}
+
+async function moveSessionTo(s: SessionConfig, folder: string): Promise<void> {
+  if (normalizeFolderPath(s.folder) === folder) return;
+  await api.sessions.save({ ...s, folder }, null);
+  await reloadSessions();
+  toast(folder ? `«${s.name}» se movió a «${folder}».` : `«${s.name}» se movió a la raíz.`);
+}
+
+/** Mueve/renombrar una carpeta completa; `to` es la ruta definitiva (con el nombre ya elegido). */
+async function moveFolderTo(from: string, to: string): Promise<void> {
+  if (from === to) return;
+  try {
+    const n = await api.sessions.renameFolder(from, to);
+    await reloadSessions();
+    const dest = to === folderBase(from) && !folderParent(to) ? 'la raíz' : `«${to}»`;
+    toast(`Carpeta «${folderBase(from)}» movida a ${dest} (${n} sesión${n === 1 ? '' : 'es'}).`);
+  } catch (e) {
+    toast(errMsg(e), 'error');
+  }
+}
+
+async function renameFolderDialog(node: FolderNode): Promise<void> {
+  const name = await promptDialog('Renombrar carpeta', `Nuevo nombre para «${node.name}»:`, node.name);
+  if (name === null) return;
+  const clean = name.trim();
+  if (!clean || clean === node.name) return;
+  if (clean.includes('/')) {
+    toast('El nombre de una carpeta no puede contener «/». Usa «Mover a…» para cambiarla de sitio.', 'error');
+    return;
+  }
+  const parent = folderParent(node.path);
+  await moveFolderTo(node.path, parent ? `${parent}/${clean}` : clean);
+}
+
+/** Diálogo para elegir una carpeta de destino; devuelve null si se cancela y '' si es la raíz. */
+function pickFolderDialog(title: string, current: string): Promise<string | null> {
+  const i = input({ value: current, placeholder: 'Producción/Web', list: 'folder-pick-list' });
+  const list = el('datalist', { id: 'folder-pick-list' }, ...allFolderPaths().map((f) => el('option', { value: f })));
+  return modal<string | null>(title,
+    field('Carpeta de destino', el('div', {}, i, list), 'Elige una carpeta existente, escribe una ruta nueva o déjalo vacío para la raíz.'),
+    [
+      { label: 'Cancelar', value: null, kind: 'ghost' },
+      { label: 'Mover', value: () => normalizeFolderPath(i.value), kind: 'primary' },
+    ],
+    { dismiss: null });
+}
+
+async function moveSessionDialog(s: SessionConfig): Promise<void> {
+  const dest = await pickFolderDialog(`Mover «${s.name}»`, s.folder || '');
+  if (dest === null) return;
+  await moveSessionTo(s, dest);
+}
+
+async function moveFolderDialog(node: FolderNode): Promise<void> {
+  const dest = await pickFolderDialog(`Mover la carpeta «${node.name}»`, node.path);
+  if (dest === null) return;
+  // Destino vacío = raíz: la carpeta conserva su nombre.
+  await moveFolderTo(node.path, dest === '' ? folderBase(node.path) : dest);
+}
+
+/** Procesa el drop de una sesión o una carpeta sobre `destPath` (null = raíz). */
+async function handleTreeDrop(e: DragEvent, destPath: string | null): Promise<void> {
+  const dt = e.dataTransfer!;
+  if (dt.types.includes(DND_SESSION)) {
+    const id = dt.getData(DND_SESSION);
+    const s = state.sessions.find((x) => x.id === id);
+    if (s) await moveSessionTo(s, destPath ?? '');
+    return;
+  }
+  if (dt.types.includes(DND_FOLDER)) {
+    const from = normalizeFolderPath(dt.getData(DND_FOLDER));
+    if (!from) return;
+    if (destPath === null) {
+      await moveFolderTo(from, folderBase(from)); // a la raíz, conservando el nombre
+      return;
+    }
+    if (destPath === from || isInside(destPath, from)) return; // sobre sí misma o dentro de ella
+    await moveFolderTo(from, `${destPath}/${folderBase(from)}`);
+  }
+}
+
+function folderHead(node: FolderNode, q: string): HTMLElement {
+  const collapsed = !q && state.collapsed.has(node.path);
+  const total = folderTotal(node);
+  const head = el('div', {
+    class: `tree-folder${collapsed ? ' collapsed' : ''}`,
+    style: `padding-left:${4 + (node.depth - 1) * 14}px`,
+    draggable: 'true',
+    tabindex: '0',
+    title: `${node.path} · ${total} sesión${total === 1 ? '' : 'es'}${node.sessions.length !== total ? ` (${node.sessions.length} en esta carpeta)` : ''} — doble clic para renombrar`,
+  }, el('span', { class: 'chev' }, '▾'), icon('folder', 14), el('span', { class: 'tree-name' }, node.name), el('span', { class: 'count' }, String(node.sessions.length)));
+  const toggle = (): void => {
+    if (state.collapsed.has(node.path)) state.collapsed.delete(node.path);
+    else state.collapsed.add(node.path);
+    localStorage.setItem('collapsed', JSON.stringify([...state.collapsed]));
+    renderSidebar();
+  };
+  head.addEventListener('click', toggle);
+  head.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+    if (e.key === 'F2') {
+      e.preventDefault();
+      void renameFolderDialog(node);
+    }
+  });
+  head.addEventListener('dblclick', () => void renameFolderDialog(node));
+  head.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    contextMenu(e.clientX, e.clientY, [
+      { label: 'Renombrar…', action: () => void renameFolderDialog(node) },
+      { label: 'Mover a…', action: () => void moveFolderDialog(node) },
+    ]);
+  });
+  // Arrastrar y soltar: la carpeta puede ser origen y destino a la vez.
+  head.addEventListener('dragstart', (e) => {
+    e.dataTransfer!.setData(DND_FOLDER, node.path);
+    e.dataTransfer!.effectAllowed = 'move';
+  });
+  head.addEventListener('dragover', (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer!.dropEffect = 'move';
+    head.classList.add('drop-target');
+    // La marca de «soltar en la raíz» del árbol no debe verse bajo la carpeta.
+    $('#session-tree').classList.remove('drop-root');
+  });
+  head.addEventListener('dragleave', (e) => {
+    e.stopPropagation();
+    if (!head.contains(e.relatedTarget as Node)) head.classList.remove('drop-target');
+  });
+  head.addEventListener('drop', async (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    head.classList.remove('drop-target');
+    await handleTreeDrop(e, node.path);
+  });
+  return head;
+}
+
+function sessionRow(s: SessionConfig, depth: number): HTMLElement {
+  const row = el('div', {
+    class: 'tree-item',
+    style: `padding-left:${8 + depth * 14}px`,
+    title: `${s.folder ? `${s.folder} · ` : ''}${s.notes ? s.notes + '\n' : ''}Doble clic para conectar`,
+    tabindex: '0',
+    draggable: 'true',
+  },
+    el('span', { class: 'kind-badge', style: s.color ? `color:${s.color}` : '' }, icon(kindIcon(s.kind), 14)),
+    el('span', { class: 'tree-name' }, s.name),
+    el('span', { class: 'tree-sub' }, s.kind === 'local' ? 'local' : s.kind === 'serial' ? s.serialPath || '' : `${s.username ? s.username + '@' : ''}${s.host || ''}`),
+  );
+  row.addEventListener('dblclick', () => void openSession(s));
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') void openSession(s);
+    if (e.key === 'F2') void editExisting(s);
+    if (e.key === 'Delete') void deleteSession(s);
+  });
+  row.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    contextMenu(e.clientX, e.clientY, [
+      { label: 'Conectar', action: () => void openSession(s) },
+      { label: 'Editar…', action: () => void editExisting(s) },
+      { label: 'Duplicar', action: () => void duplicateSession(s) },
+      { label: 'Mover a…', action: () => void moveSessionDialog(s) },
+      { label: 'Copiar comando ssh', disabled: s.kind !== 'ssh', action: () => void navigator.clipboard.writeText(`ssh ${s.port && s.port !== 22 ? `-p ${s.port} ` : ''}${s.username ? s.username + '@' : ''}${s.host}`) },
+      { separator: true, label: '' },
+      { label: 'Eliminar', danger: true, action: () => void deleteSession(s) },
+    ]);
+  });
+  row.addEventListener('dragstart', (e) => {
+    e.dataTransfer!.setData(DND_SESSION, s.id);
+    e.dataTransfer!.effectAllowed = 'move';
+  });
+  // Soltar sobre una sesión la mueve a la carpeta donde está ella.
+  row.addEventListener('dragover', (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer!.dropEffect = 'move';
+    row.classList.add('drop-target');
+    $('#session-tree').classList.remove('drop-root');
+  });
+  row.addEventListener('dragleave', (e) => {
+    e.stopPropagation();
+    if (!row.contains(e.relatedTarget as Node)) row.classList.remove('drop-target');
+  });
+  row.addEventListener('drop', async (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    row.classList.remove('drop-target');
+    await handleTreeDrop(e, normalizeFolderPath(s.folder));
+  });
+  return row;
+}
 
 function renderSidebar(): void {
   const tree = $('#session-tree');
+  initTreeDropZone();
   const q = state.filter.toLowerCase();
   const visible = state.sessions.filter((s) =>
     !q || [s.name, s.host, s.username, s.folder, s.kind].some((v) => v?.toLowerCase().includes(q)));
-  const groups = new Map<string, SessionConfig[]>();
-  for (const s of visible) {
-    const f = s.folder || '';
-    if (!groups.has(f)) groups.set(f, []);
-    groups.get(f)!.push(s);
-  }
-  const folderNames = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+  const root = buildFolderTree(visible);
+  const byName = (a: FolderNode, b: FolderNode): number => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const nodes: HTMLElement[] = [];
-  for (const f of folderNames) {
-    const items = groups.get(f)!.sort((a, b) => a.name.localeCompare(b.name));
-    const collapsed = !q && state.collapsed.has(f);
-    if (f) {
-      const head = el('div', { class: `tree-folder${collapsed ? ' collapsed' : ''}` }, el('span', { class: 'chev' }, '▾'), icon('folder', 14), el('span', {}, f), el('span', { class: 'count' }, String(items.length)));
-      head.addEventListener('click', () => {
-        if (state.collapsed.has(f)) state.collapsed.delete(f);
-        else state.collapsed.add(f);
-        localStorage.setItem('collapsed', JSON.stringify([...state.collapsed]));
-        renderSidebar();
-      });
-      nodes.push(head);
-    }
-    if (collapsed) continue;
-    for (const s of items) {
-      const row = el('div', { class: `tree-item${f ? ' nested' : ''}`, title: `${s.notes ? s.notes + '\n' : ''}Doble clic para conectar`, tabindex: '0' },
-        el('span', { class: 'kind-badge', style: s.color ? `color:${s.color}` : '' }, icon(kindIcon(s.kind), 14)),
-        el('span', { class: 'tree-name' }, s.name),
-        el('span', { class: 'tree-sub' }, s.kind === 'local' ? 'local' : s.kind === 'serial' ? s.serialPath || '' : `${s.username ? s.username + '@' : ''}${s.host || ''}`),
-      );
-      row.addEventListener('dblclick', () => void openSession(s));
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') void openSession(s);
-        if (e.key === 'F2') void editExisting(s);
-        if (e.key === 'Delete') void deleteSession(s);
-      });
-      row.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        contextMenu(e.clientX, e.clientY, [
-          { label: 'Conectar', action: () => void openSession(s) },
-          { label: 'Editar…', action: () => void editExisting(s) },
-          { label: 'Duplicar', action: () => void duplicateSession(s) },
-          { label: 'Copiar comando ssh', disabled: s.kind !== 'ssh', action: () => void navigator.clipboard.writeText(`ssh ${s.port && s.port !== 22 ? `-p ${s.port} ` : ''}${s.username ? s.username + '@' : ''}${s.host}`) },
-          { separator: true, label: '' },
-          { label: 'Eliminar', danger: true, action: () => void deleteSession(s) },
-        ]);
-      });
-      nodes.push(row);
-    }
-  }
+  const renderFolder = (node: FolderNode): void => {
+    const collapsed = !q && state.collapsed.has(node.path);
+    nodes.push(folderHead(node, q));
+    if (collapsed) return;
+    for (const child of [...node.children.values()].sort(byName)) renderFolder(child);
+    for (const s of node.sessions.sort((a, b) => a.name.localeCompare(b.name))) nodes.push(sessionRow(s, node.depth));
+  };
+  for (const child of [...root.children.values()].sort(byName)) renderFolder(child);
+  for (const s of root.sessions.sort((a, b) => a.name.localeCompare(b.name))) nodes.push(sessionRow(s, 0));
   if (!nodes.length) {
     nodes.push(el('div', { class: 'empty' }, state.sessions.length ? 'Sin coincidencias.' : 'Aún no hay sesiones guardadas. Crea una con el botón + o importa tu ~/.ssh/config.'));
   }
   tree.replaceChildren(...nodes);
+}
+
+/** Suelta en el hueco del árbol (fuera de una carpeta) = mover a la raíz. Se registra una sola vez. */
+function initTreeDropZone(): void {
+  const tree = $('#session-tree');
+  if (tree.dataset.dndReady) return;
+  tree.dataset.dndReady = '1';
+  tree.addEventListener('dragover', (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'move';
+    tree.classList.add('drop-root');
+  });
+  tree.addEventListener('dragleave', (e) => {
+    if (!tree.contains(e.relatedTarget as Node)) tree.classList.remove('drop-root');
+  });
+  tree.addEventListener('drop', async (e) => {
+    if (!hasDndPayload(e)) return;
+    e.preventDefault();
+    tree.classList.remove('drop-root');
+    await handleTreeDrop(e, null);
+  });
 }
 
 async function reloadSessions(): Promise<void> {

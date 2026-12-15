@@ -259,6 +259,7 @@ function registerIpc(): void {
     await vault.remove(id);
   });
   handle('sessions:hasSecret', (id: string) => vault.has(id));
+  handle('sessions:renameFolder', async (from: string, to: string) => store.renameFolder(from, to));
   handle('sessions:import', async (kind: 'ssh-config' | 'file' | 'mobaxterm') => {
     let sessions: SessionConfig[];
     let skipped = 0;

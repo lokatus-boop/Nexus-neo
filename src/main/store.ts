@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ConfigTemplate, ThemeDef, Macro, ServerConfig, SessionConfig, Settings } from '../shared/types';
+import { normalizeFolderPath } from '../shared/folders';
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'nexus-dark',
@@ -171,7 +172,7 @@ export class Store {
 
   async saveSession(s: SessionConfig): Promise<SessionConfig> {
     const list = [...(await this.sessions.read())];
-    const clean: SessionConfig = { ...s, id: s.id || randomUUID(), name: s.name?.trim() || s.host || 'Sesión', updatedAt: Date.now() };
+    const clean: SessionConfig = { ...s, id: s.id || randomUUID(), name: s.name?.trim() || s.host || 'Sesión', folder: normalizeFolderPath(s.folder), updatedAt: Date.now() };
     const i = list.findIndex((x) => x.id === clean.id);
     if (i >= 0) list[i] = clean;
     else list.push(clean);
@@ -182,9 +183,38 @@ export class Store {
 
   async addSessions(items: SessionConfig[]): Promise<void> {
     const now = Date.now();
-    const list = [...(await this.sessions.read()), ...items.map((s) => ({ ...s, updatedAt: now }))];
+    const list = [...(await this.sessions.read()), ...items.map((s) => ({ ...s, folder: normalizeFolderPath(s.folder), updatedAt: now }))];
     await this.sessions.write(list);
     this.changed();
+  }
+
+  /**
+   * Renombra o mueve una carpeta y todo lo que hay dentro. Las sesiones cuya
+   * carpeta sea `from` pasan a `to`, y las de subcarpetas se reajustan con la
+   * misma raíz («Red» → «Infra» convierte «Red/Switches» en «Infra/Switches»).
+   * Devuelve el número de sesiones afectadas.
+   */
+  async renameFolder(from: string, to: string): Promise<number> {
+    const f = normalizeFolderPath(from);
+    const t = normalizeFolderPath(to);
+    if (!f) throw new Error('La carpeta de origen no es válida.');
+    if (t === f) return 0;
+    if (t.startsWith(`${f}/`)) throw new Error('No se puede mover una carpeta dentro de sí misma.');
+    const list = [...(await this.sessions.read())];
+    const now = Date.now();
+    let moved = 0;
+    for (let i = 0; i < list.length; i++) {
+      const fo = list[i].folder || '';
+      if (fo === f) list[i] = { ...list[i], folder: t, updatedAt: now };
+      else if (fo.startsWith(`${f}/`)) list[i] = { ...list[i], folder: t + fo.slice(f.length), updatedAt: now };
+      else continue;
+      moved++;
+    }
+    if (moved) {
+      await this.sessions.write(list);
+      this.changed();
+    }
+    return moved;
   }
 
   async deleteSession(id: string): Promise<void> {

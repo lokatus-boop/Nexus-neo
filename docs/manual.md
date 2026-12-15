@@ -87,8 +87,8 @@ Recomendación: antes de guardar contraseñas, crea la **bóveda** (botón del c
   `usuario@host:puerto`, `telnet://host`, `mosh://usuario@host`, `rdp://host` o `vnc://host` y pulsa Intro),
   vista dividida, SFTP, multi-ejecución, macros, grabar macro, túneles, servidores integrados, claves SSH,
   **operaciones de red**, sincronización, bóveda, ajustes y «Acerca de».
-- **Panel de sesiones** (izquierda): árbol de carpetas con tus sesiones guardadas y un filtro. Doble clic o
-  Intro para conectar, F2 para editar, Supr para borrar, clic derecho para más opciones.
+- **Panel de sesiones** (izquierda): árbol de carpetas anidadas con tus sesiones guardadas y un filtro.
+  Doble clic o Intro para conectar, F2 para editar, Supr para borrar, clic derecho para más opciones.
 - **Pestañas**: cada conexión abre una pestaña con un punto de estado (verde conectado, ámbar conectando, rojo
   error). Se pueden reordenar, renombrar (doble clic), duplicar, reconectar y guardar su salida en un archivo.
 - **Barra de estado** (abajo): número de pestañas, avisos (multi-ejecución activa, grabando macro), lo que
@@ -120,6 +120,12 @@ host, puerto y usuario. Las contraseñas se guardan **sólo en la bóveda**, nun
 - **Exportar / importar**: los iconos de la parte inferior del panel exportan tus sesiones a un JSON (sin
   contraseñas) e importan una exportación de Nexus Neo.
 - **Duplicar** una sesión desde el menú contextual para crear otra parecida.
+- **Carpetas**: las sesiones se organizan en carpetas anidadas (escribe `Clientes/Madrid` en la carpeta de una
+  sesión). Con clic derecho sobre una carpeta —o doble clic, o F2— la **renombras**; con «Mover a…» la llevas a
+  otra carpeta o a la raíz, y también puedes **arrastrarla sobre la carpeta destino** para anidarla. Las
+  sesiones se **mueven entre carpetas** arrastrándolas sobre una carpeta o con «Mover a…» de su menú
+  contextual (la lista sugiere las rutas existentes). Al renombrar o mover una carpeta, lo que hay dentro la
+  acompaña.
 
 ## 5. SSH
 

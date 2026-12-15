@@ -120,6 +120,42 @@ async function main() {
   await page.waitForSelector('.tree-item:has-text("Servidor de pruebas")');
   console.log('✔ sesión guardada');
 
+  // Gestión de carpetas: anidadas, renombrar, mover sesiones y mover carpetas
+  assert.equal(await page.locator('.tree-folder:has-text("Laboratorio")').count(), 1);
+  await page.click('#btn-new');
+  const form2 = page.locator('.modal .session-form');
+  await form2.locator('.field:has-text("Nombre") input').first().fill('Router de pruebas');
+  await form2.locator('.field:has-text("Carpeta") input').fill('Laboratorio/Routers');
+  await form2.locator('.field:has-text("Host") input').fill('127.0.0.1');
+  await page.click('.modal .btn.primary');
+  await page.waitForSelector('.tree-folder:has-text("Routers")');
+  const folderPad = (name: string): Promise<number> =>
+    page.locator(`.tree-folder:has-text("${name}")`).first().evaluate((e) => parseInt((e as HTMLElement).style.paddingLeft, 10));
+  assert.ok((await folderPad('Routers')) > (await folderPad('Laboratorio')), 'La subcarpeta debe ir más sangrada que su padre');
+  // Renombrar la subcarpeta con clic derecho.
+  await page.locator('.tree-folder:has-text("Routers")').click({ button: 'right' });
+  await page.click('.ctx-item:has-text("Renombrar")');
+  const rm = page.locator('.modal:has-text("Renombrar carpeta")');
+  await rm.locator('input').fill('Switches');
+  await rm.locator('.btn.primary').click();
+  await page.waitForSelector('.tree-folder:has-text("Switches")');
+  // Arrastrar la sesión de Laboratorio a la carpeta Switches.
+  await page.locator('.tree-item:has-text("Servidor de pruebas")').dragTo(page.locator('.tree-folder:has-text("Switches")'));
+  await page.waitForFunction(() => [...document.querySelectorAll('.tree-item')].some(
+    (e) => e.textContent?.includes('Servidor de pruebas') && (e.getAttribute('title') || '').startsWith('Laboratorio/Switches'),
+  ), undefined, { timeout: 5000 });
+  // Mover la carpeta a la raíz con «Mover a…».
+  await page.locator('.tree-folder:has-text("Switches")').click({ button: 'right' });
+  await page.click('.ctx-item:has-text("Mover a")');
+  const mv = page.locator('.modal:has-text("Mover la carpeta")');
+  await mv.locator('input').fill('Switches');
+  await mv.locator('.btn.primary').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.tree-folder')].some(
+    (e) => e.textContent?.includes('Switches') && parseInt((e as HTMLElement).style.paddingLeft, 10) === 4,
+  ), undefined, { timeout: 5000 });
+  await page.screenshot({ path: join(shots, '02b-carpetas.png') });
+  console.log('✔ carpetas anidadas, renombradas, sesiones y carpetas movidas');
+
   // Conectar: verificación de huella y shell
   await page.dblclick('.tree-item:has-text("Servidor de pruebas")');
   await page.waitForSelector('.modal:has-text("Verificar host")');

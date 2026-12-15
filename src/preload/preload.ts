@@ -19,6 +19,7 @@ const api = {
     clearSecret: invoke('sessions:clearSecret'),
     import: invoke('sessions:import'),
     export: invoke('sessions:export'),
+    renameFolder: invoke('sessions:renameFolder'),
   },
   macros: { list: invoke('macros:list'), save: invoke('macros:save'), delete: invoke('macros:delete') },
   settings: { get: invoke('settings:get'), save: invoke('settings:save') },

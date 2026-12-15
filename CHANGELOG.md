@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.4.5
+
+- **Gestión de carpetas de sesiones**: el panel lateral es ahora un árbol real de carpetas anidadas. Se puede
+  **renombrar** una carpeta (clic derecho › «Renombrar…», doble clic o F2) y **moverla** dentro de otra o a la
+  raíz («Mover a…» o arrastrándola sobre la carpeta destino). Las sesiones se **mueven entre carpetas**
+  arrastrándolas sobre una carpeta o con «Mover a…» de su menú contextual, con sugerencia de las rutas
+  existentes. Al renombrar o mover una carpeta, todo lo que hay dentro la acompaña.
+
 ## 0.4.4
 
 - **Importación de MobaXterm**: sesiones guardadas (SSH, SFTP, Telnet, RDP, VNC, serie y Mosh) y túneles de
