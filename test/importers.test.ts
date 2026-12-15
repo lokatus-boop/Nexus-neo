@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSshConfig, buildNexusExport, parseNexusExport, parseMobaXterm } from '../src/main/importers';
+import { parseSshConfig, buildNexusExport, parseNexusExport, parseMobaXterm, looksEncrypted } from '../src/main/importers';
 import { parseQuickConnect } from '../src/renderer/quick-connect';
 import { buildExternalCommand } from '../src/main/protocols/external';
 import { DEFAULT_SETTINGS } from '../src/main/store';
@@ -231,4 +231,19 @@ test('MobaXterm: túneles emparejados, huérfanos y avisos', () => {
 
 test('MobaXterm: archivo que no es de MobaXterm', () => {
   assert.throws(() => parseMobaXterm('[General]\nFoo=bar\n'), /MobaXterm/);
+});
+
+test('MobaXterm: detecta un .mobaconf cifrado/binario frente a texto real', () => {
+  // Datos pseudoaleatorios (como un .mobaconf cifrado): muchos controles → cifrado.
+  let seed = 42;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % 256;
+  const binario = Buffer.from(Array.from({ length: 4096 }, rnd));
+  assert.equal(looksEncrypted(binario), true);
+  // UTF-16 con BOM: medio bytes 0x00 → también se detecta.
+  assert.equal(looksEncrypted(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.alloc(200)])), true);
+  // INI de texto con acentos españoles (CP1252 y UTF-8) → texto legítimo.
+  const ini = Buffer.from('[Bookmarks]\nserv= #109#0%192.0.2.1%22%administrador#0# #-1\r\n;comentario «utf-8» ✓\r\n', 'utf8');
+  assert.equal(looksEncrypted(ini), false);
+  // Trozos diminutos: no hay muestra suficiente, no se marca.
+  assert.equal(looksEncrypted(binario.subarray(0, 32)), false);
 });

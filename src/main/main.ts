@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, IpcMainInvokeEvent } from 'electron';
 import { existsSync, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Store } from './store';
 import { Vault } from './vault';
@@ -23,7 +23,7 @@ import { SessionLogger } from './session-log';
 import { generateKey, installPublicKey, listKeys, sshDir, KeyType } from './keys';
 import { checkKeyPermissions, importKeyFile, protectKeyFile } from './key-perms';
 import { ServerManager, defaultServers, listInterfaces, addMissingKinds } from './servers/manager';
-import { buildNexusExport, parseMobaXterm, parseNexusExport, parseSshConfig } from './importers';
+import { buildNexusExport, looksEncrypted, parseMobaXterm, parseNexusExport, parseSshConfig } from './importers';
 import type { AuthPrompt, BackupJob, ConfigTemplate, PluginPermission, ThemeDef, DeployJob, HostKeyPrompt, Macro, OpenRequest, SecretEntry, ServerConfig, SessionConfig, Settings, TunnelConfig } from '../shared/types';
 
 // ---------------------------------------------------------------------------
@@ -279,6 +279,15 @@ function registerIpc(): void {
       if (r.canceled || !r.filePaths[0]) return { imported: 0, skipped: 0, sessions: [] };
       // MobaXterm escribe CP1252; las versiones nuevas pueden usar UTF-8.
       const buf = await fs.readFile(r.filePaths[0]);
+      // Desde 25.2 MobaXterm puede exportar el .mobaconf cifrado con contraseña;
+      // su esquema es privado y no se puede descifrar fuera de MobaXterm.
+      if (looksEncrypted(buf)) {
+        throw new Error(
+          `«${basename(r.filePaths[0])}» parece cifrado (MobaXterm ≥ 25.2 puede exportar la configuración con contraseña). ` +
+            'Nexus Neo no puede descifrarlo. Exporta de nuevo sin cifrar (Settings › Export configuration) o usa ' +
+            '«Export sessions from this folder» (.mxtsessions), o copia el MobaXterm.ini.',
+        );
+      }
       let text: string;
       try {
         text = new TextDecoder('utf-8', { fatal: true }).decode(buf);

@@ -119,6 +119,25 @@ export function buildNexusExport(sessions: SessionConfig[]): string {
 //   Las contraseñas nunca se importan (MobaXterm las guarda cifradas por su
 //   cuenta en [Passwords]/[Credentials], que este parser no lee).
 
+/**
+ * True si el contenido parece cifrado o binario en vez de un INI de texto.
+ * MobaXterm (≥ 25.2) puede exportar el .mobaconf cifrado con contraseña; ese
+ * contenido es indistinguible de datos aleatorios y no se puede parsear. Un
+ * INI real es texto casi entero imprimible (con acentos CP1252/UTF-8 válidos),
+ * así que bastan los caracteres de control y los bytes indefinidos en CP1252
+ * para distinguirlo: en datos aleatorios superan el ~15 %.
+ */
+export function looksEncrypted(buf: Uint8Array): boolean {
+  if (buf.length < 64) return false; // demasiado poco para fiarse
+  let suspect = 0;
+  for (const b of buf) {
+    if (b === 0x09 || b === 0x0a || b === 0x0d) continue; // \t \n \r
+    if (b < 0x20 || b === 0x7f) suspect++; // controles
+    else if (b >= 0x80 && b <= 0x9f && (b === 0x81 || b === 0x8d || b === 0x8f || b === 0x90 || b === 0x9d)) suspect++; // CP1252 no definido
+  }
+  return suspect / buf.length > 0.1;
+}
+
 /** Tipos de sesión de MobaXterm que tienen equivalente en Nexus Neo. */
 const MOBA_KINDS: Record<number, { kind: SessionConfig['kind']; port: number }> = {
   0: { kind: 'ssh', port: 22 },

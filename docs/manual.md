@@ -114,7 +114,9 @@ host, puerto y usuario. Las contraseñas se guardan **sólo en la bóveda**, nun
   Telnet, RDP, VNC, serie y Mosh) con sus carpetas, gateways SSH (convertidos en saltos), reenvío X11 y rutas
   de claves, y los **túneles guardados**, que se adjuntan a la sesión SSH coincitante. Las contraseñas no se
   importan (MobaXterm las guarda cifradas); los tipos sin equivalente (FTP, explorador…) se omiten y se avisa
-  de lo que no se pudo traducir.
+  de lo que no se pudo traducir. Un `.mobaconf` **cifrado con contraseña** (opción de MobaXterm ≥ 25.2) no se
+  puede abrir: su cifrado es privado de MobaXterm. Exporta la configuración sin cifrar, o usa
+  «Export sessions from this folder» (`.mxtsessions`) o una copia del `MobaXterm.ini`.
 - **Exportar / importar**: los iconos de la parte inferior del panel exportan tus sesiones a un JSON (sin
   contraseñas) e importan una exportación de Nexus Neo.
 - **Duplicar** una sesión desde el menú contextual para crear otra parecida.

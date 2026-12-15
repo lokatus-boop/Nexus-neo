@@ -7,7 +7,9 @@
   reenvío X11 y claves privadas. Los túneles se adjuntan a la sesión SSH coincitante; los no emparejados se
   listan como aviso. Las contraseñas no se importan (MobaXterm las guarda cifradas y el parser no las lee);
   los tipos sin equivalente (FTP, Rsh, XDMCP, explorador…) se omiten con su conteo. Botón en el pie del panel
-  de servidores y en la pantalla de bienvenida.
+  de servidores y en la pantalla de bienvenida. Los `.mobaconf` **cifrados** (MobaXterm ≥ 25.2 con contraseña)
+  no pueden descifrarse fuera de MobaXterm: se detectan y se avisa con alternativas (exportar sin cifrar,
+  `.mxtsessions` o el propio `MobaXterm.ini`).
 
 ## 0.4.3
 
