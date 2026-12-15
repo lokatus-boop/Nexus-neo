@@ -504,13 +504,19 @@ async function main() {
   await page.locator('.modal').last().locator('.btn:has-text("Cancelar")').click();
   await page.waitForSelector('.modal', { state: 'detached' });
   assert.ok(JSON.parse(readFileSync(join(dataDir, 'settings.json'), 'utf8')).plugins['marcas-de-tiempo'].permissions.includes('terminal:write'));
+  // Tras la sección de claves la pestaña activa es la del SSH, cuyo servidor precede cada
+  // eco con «eco:» y partiría el texto que el plugin busca en la salida de los terminales.
+  // Se vuelve a un terminal local para que «% Invalid input» llegue continuo al plugin.
+  await page.locator('.tab-title:text-is("Local")').first().click();
   await page.locator('.pane:not(.hidden) .xterm').click();
   await page.keyboard.press('Control+Shift+K');
   await page.keyboard.type('Insertar fecha');
   await page.waitForSelector('.palette-list :text("Insertar fecha y hora")');
   await page.keyboard.press('Enter');
-  // El comando escribe la fecha en el terminal activo (sin pulsar Intro).
-  await waitTerm(page, ` ${new Date().getFullYear()}-`);
+  // El comando escribe la fecha en el terminal activo (sin pulsar Intro). El servidor
+  // de pruebas precede cada eco con «eco:», así que delante del año nunca hay espacio:
+  // se espera el año solo, que solo aparece en la fecha insertada.
+  await waitTerm(page, `${new Date().getFullYear()}-`);
   await page.locator('.pane:not(.hidden) .xterm').click();
   await page.keyboard.press('Control+C');
   await page.keyboard.type('% Invalid input');
