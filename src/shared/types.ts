@@ -30,6 +30,12 @@ export interface SessionConfig {
   color?: string;
   notes?: string;
 
+  // Apariencia del terminal (sesiones de tipo terminal; vacío = usar los ajustes globales)
+  /** Fuente del terminal de esta sesión. */
+  fontFamily?: string;
+  /** Tamaño de fuente (px) del terminal de esta sesión. */
+  fontSize?: number;
+
   // Red (ssh, telnet, rdp, vnc)
   host?: string;
   port?: number;

@@ -39,6 +39,8 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
   const logSession = checkbox('Guardar registro de esta sesión en archivo', !!s.logSession);
   const notes = el('textarea', { rows: '2', placeholder: 'Notas (opcional)' }) as HTMLTextAreaElement;
   notes.value = s.notes || '';
+  const termFontFamily = input({ value: s.fontFamily || '', placeholder: 'Vacío = fuente global' });
+  const termFontSize = input({ type: 'number', value: s.fontSize ? String(s.fontSize) : '', placeholder: 'Vacío = tamaño global', min: '6', max: '96' });
 
   // --- Red ---
   const host = input({ value: s.host || '', placeholder: 'servidor.ejemplo.com' });
@@ -155,6 +157,11 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
     ),
     tunnels: el('fieldset', {}, el('legend', {}, 'Túneles SSH'), tunnelList, addTunnel),
     local: el('fieldset', {}, el('legend', {}, 'Terminal local'), el('div', { class: 'grid2' }, field('Shell', shellSel), field('Directorio', cwd))),
+    appearance: el('fieldset', {}, el('legend', {}, 'Apariencia del terminal'),
+      el('div', { class: 'grid2' },
+        field('Fuente', termFontFamily, 'Ej.: «Cascadia Mono», Consolas, monospace. Vacío = la fuente de Ajustes.'),
+        field('Tamaño (px)', termFontSize, 'Entre 6 y 96. Vacío = el tamaño de Ajustes.')),
+    ),
     serial: el('fieldset', {}, el('legend', {}, 'Puerto serie'),
       el('div', { class: 'grid3' }, field('Puerto', serialPath), field('Baudios', baud), field('Bits de datos', dataBits)),
       el('div', { class: 'grid3' }, field('Bits de parada', stopBits), field('Paridad', parity), el('div', {}, localEcho.wrap)), serialList),
@@ -183,6 +190,7 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
     sections.serial.style.display = k === 'serial' ? '' : 'none';
     sections.rdp.style.display = k === 'rdp' ? '' : 'none';
     sections.vnc.style.display = k === 'vnc' ? '' : 'none';
+    sections.appearance.style.display = ['ssh', 'mosh', 'local', 'telnet', 'serial'].includes(k) ? '' : 'none';
     logSession.wrap.style.display = k === 'rdp' || k === 'vnc' ? 'none' : '';
     username.parentElement!.style.display = k === 'vnc' ? 'none' : '';
     keyPath.parentElement!.parentElement!.style.display = auth.value === 'key' ? '' : 'none';
@@ -196,7 +204,7 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
 
   const body = el('div', { class: 'session-form' },
     el('div', { class: 'grid3' }, field('Tipo', kind), field('Nombre', name), field('Carpeta', folder)), folderList,
-    sections.net, sections.ssh, sections.mosh, sections.sshOpts, sections.tunnels, sections.local, sections.serial, sections.rdp, sections.vnc,
+    sections.net, sections.ssh, sections.mosh, sections.sshOpts, sections.tunnels, sections.local, sections.serial, sections.appearance, sections.rdp, sections.vnc,
     el('div', { class: 'row' }, useColor.wrap, color),
     logSession.wrap,
     field('Notas', notes),
@@ -216,6 +224,9 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
         for (const t of tunnels) {
           if (!t.bindPort || (t.type !== 'dynamic' && (!t.destHost || !t.destPort))) throw new Error('Completa los datos de todos los túneles.');
         }
+        const fsRaw = termFontSize.value.trim();
+        const fs = Number(fsRaw);
+        if (fsRaw && (!Number.isFinite(fs) || fs < 6 || fs > 96)) throw new Error('El tamaño de fuente debe estar entre 6 y 96 px.');
         const out: SessionConfig = {
           id: s.id,
           name: name.value.trim() || (needsHost ? host.value.trim() : KIND_LABEL[k]),
@@ -224,6 +235,8 @@ export async function editSession(initial: Partial<SessionConfig>, ctx: EditorCo
           color: useColor.box.checked ? color.value : undefined,
           logSession: logSession.box.checked || undefined,
           notes: notes.value || undefined,
+          fontFamily: termFontFamily.value.trim() || undefined,
+          fontSize: fsRaw ? fs : undefined,
         };
         if (needsHost) {
           out.host = host.value.trim();

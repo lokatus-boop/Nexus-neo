@@ -7,12 +7,18 @@ import { api, uid } from './api';
 import { el, icon, errMsg } from './ui';
 import { SftpPanel } from './sftp-panel';
 import { themeById } from './themes';
+import { UnicodeEmojiProvider, UNICODE_EMOJI_VERSION } from './unicode-emoji';
+import { WheelZoomAccumulator } from './wheel-zoom';
 import type { ConnState, SessionConfig, Settings } from '../shared/types';
 
 export interface TabHost {
   onInput(tab: Tab, data: string): void;
   onStateChange(tab: Tab): void;
   settings(): Settings;
+  /** Ctrl+rueda sobre el terminal: ajusta el tamaño de fuente de esta sesión (+ agranda / − reduce). */
+  onZoom?(tab: Tab, steps: number): void;
+  /** Clic derecho en el terminal con «pegar con clic derecho» desactivado: muestra el menú de la pestaña. */
+  onTermContextMenu?(tab: Tab, x: number, y: number): void;
 }
 
 export class Tab {
@@ -43,8 +49,8 @@ export class Tab {
     const s = host.settings();
     this.title = session.name;
     this.term = new Terminal({
-      fontFamily: s.fontFamily,
-      fontSize: s.fontSize,
+      fontFamily: session.fontFamily?.trim() || s.fontFamily,
+      fontSize: session.fontSize || s.fontSize,
       cursorBlink: s.cursorBlink,
       cursorStyle: s.cursorStyle,
       scrollback: s.scrollback,
@@ -53,6 +59,10 @@ export class Tab {
       macOptionIsMeta: true,
       rightClickSelectsWord: false,
     });
+    // Registrar el proveedor de Unicode con soporte de emojis ANTES de fijar la
+    // versión activa (el setter lanza error si la versión no está registrada).
+    this.term.unicode.register(new UnicodeEmojiProvider());
+    this.term.unicode.activeVersion = UNICODE_EMOJI_VERSION;
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.loadAddon(new WebLinksAddon((_e, url) => void api.openExternal(url)));
@@ -105,10 +115,23 @@ export class Tab {
     });
     this.term.attachCustomKeyEventHandler((e) => this.keyHandler(e));
     this.termHost.addEventListener('contextmenu', (e) => {
-      if (!this.host.settings().rightClickPaste) return;
       e.preventDefault();
-      void this.paste();
+      if (this.host.settings().rightClickPaste) {
+        void this.paste();
+      } else {
+        this.host.onTermContextMenu?.(this, e.clientX, e.clientY);
+      }
     });
+    // Ctrl+rueda: ajusta el tamaño de fuente de esta sesión (no desplaza el historial).
+    const wheelZoom = new WheelZoomAccumulator();
+    this.termHost.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const steps = wheelZoom.feed(e.deltaY, e.deltaMode);
+      if (steps !== 0) this.host.onZoom?.(this, steps);
+    }, { capture: true, passive: false });
+    this.termHost.addEventListener('pointerleave', () => wheelZoom.reset());
     this.ro = new ResizeObserver(() => this.doFit());
   }
 
@@ -245,12 +268,21 @@ export class Tab {
   }
 
   applySettings(s: Settings): void {
-    this.term.options.fontFamily = s.fontFamily;
-    this.term.options.fontSize = s.fontSize;
+    // La fuente y el tamaño propios de la sesión (si los tiene) prevalecen sobre los globales.
+    if (!this.session.fontFamily?.trim()) this.term.options.fontFamily = s.fontFamily;
+    if (!this.session.fontSize) this.term.options.fontSize = s.fontSize;
     this.term.options.cursorBlink = s.cursorBlink;
     this.term.options.cursorStyle = s.cursorStyle;
     this.term.options.scrollback = s.scrollback;
     this.term.options.theme = themeById(s.theme).term;
+    this.doFit();
+  }
+
+  /** Aplica la fuente de una sesión recién editada al terminal abierto, sin reconectar. */
+  applySessionFont(latest: SessionConfig): void {
+    const g = this.host.settings();
+    this.term.options.fontFamily = latest.fontFamily?.trim() || g.fontFamily;
+    this.term.options.fontSize = latest.fontSize || g.fontSize;
     this.doFit();
   }
 

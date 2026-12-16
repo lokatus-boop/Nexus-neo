@@ -1,5 +1,31 @@
 # Cambios
 
+## 0.4.7
+
+- **Zoom con Ctrl+rueda**: manteniendo Ctrl y girando la rueda del ratón sobre un terminal se agranda o
+  reduce el tamaño de fuente de esa sesión (un paso por clic de rueda, entre 6 y 96 px). Si la sesión está
+  guardada, el nuevo tamaño se guarda en ella; las transitorias (terminal local o conexión rápida) se
+  aplican hasta cerrar la pestaña. Un aviso efímero indica el tamaño resultante.
+- **Cambiar la fuente desde la propia sesión**: «Editar sesión…» en el menú contextual de la pestaña abre
+  el editor de la sesión que usa esa pestaña (sección «Apariencia del terminal» para la fuente y el
+  tamaño). Las sesiones transitorias (local / conexión rápida) pueden guardarse desde ese editor. La acción
+  también está en la paleta de comandos (Ctrl+Mayús+K), y si «Pegar con clic derecho» está desactivado, el
+  clic derecho dentro del terminal abre el menú de la pestaña.
+
+## 0.4.6
+
+- **Fuente y tamaño por sesión**: el editor de cada sesión de terminal (SSH, Mosh, local, Telnet y serie)
+  incluye «Apariencia del terminal» con fuente y tamaño propios; vacío significa usar los ajustes globales.
+  Si editas una sesión con la pestaña abierta, el cambio se aplica al instante sin reconectar.
+- **Emojis ya no se ven partidos**: la tabla de anchos de xterm 6 (UnicodeV6) daba ancho 1 a todo carácter
+  del plano alto, de modo que el navegador pintaba cada emoji a doble ancho con la fuente del sistema
+  (Segoe UI Emoji en Windows) y el carácter siguiente se dibujaba encima. Se registra un proveedor Unicode
+  propio (`src/renderer/unicode-emoji.ts`, generado de los datos oficiales Unicode 15.0: East Asian Width y
+  emoji-data) que mide 2 celdas a los emojis de presentación, une a la celda anterior los modificadores de
+  tono de piel, VS16 (U+FE0F) y ZWJ (U+200D), y conserva el ancho 1 de los símbolos textuales comunes
+  (©, ™, flechas, dígitos) y de cada indicador regional (el par forma la bandera de 2 celdas). Limitación
+  conocida: las secuencias ZWJ (p. ej. familias) ocupan la suma de sus componentes, sin glifo único.
+
 ## 0.4.5
 
 - **Gestión de carpetas de sesiones**: el panel lateral es ahora un árbol real de carpetas anidadas. Se puede

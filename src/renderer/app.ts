@@ -2,6 +2,7 @@ import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import { api, uid } from './api';
 import { el, icon, toast, errMsg, modal, field, input, select, checkbox, confirmDialog, promptDialog, contextMenu } from './ui';
+import type { MenuItem } from './ui';
 import { Tab, TabHost, kindIcon } from './tab';
 import { editSession } from './session-editor';
 import { parseQuickConnect } from './quick-connect';
@@ -78,6 +79,12 @@ const host: TabHost = {
   onStateChange(tab) {
     if (tab === state.active) updateToolbar();
   },
+  onZoom(tab, steps) {
+    zoomTab(tab, steps);
+  },
+  onTermContextMenu(tab, x, y) {
+    contextMenu(x, y, tabMenuItems(tab));
+  },
 };
 
 async function openSession(session: SessionConfig): Promise<Tab | null> {
@@ -127,18 +134,7 @@ function bindTabEvents(tab: Tab): void {
   });
   tab.tabEl.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    contextMenu(e.clientX, e.clientY, [
-      { label: 'Duplicar', action: () => void openSession(tab.session) },
-      { label: 'Reconectar', action: () => void tab.reconnect() },
-      { label: 'Renombrar…', action: () => tab.tabEl.dispatchEvent(new MouseEvent('dblclick')) },
-      { label: 'Mostrar/ocultar SFTP', disabled: tab.session.kind !== 'ssh', action: () => void tab.toggleSftp() },
-      { label: 'Buscar…', action: () => tab.toggleSearch(true) },
-      { label: 'Limpiar pantalla', action: () => tab.term.clear() },
-      { label: 'Guardar salida como texto…', action: () => saveScrollback(tab) },
-      { separator: true, label: '' },
-      { label: 'Cerrar las demás', action: () => state.tabs.filter((t) => t !== tab).forEach((t) => void closeTab(t, true)) },
-      { label: 'Cerrar', danger: true, action: () => void closeTab(tab) },
-    ]);
+    contextMenu(e.clientX, e.clientY, tabMenuItems(tab));
   });
   // Reordenar arrastrando.
   tab.tabEl.addEventListener('dragstart', (e) => {
@@ -574,7 +570,11 @@ async function newSession(initial: Partial<SessionConfig> = {}): Promise<void> {
 async function editExisting(s: SessionConfig): Promise<void> {
   await refreshVault();
   const out = await editSession(s, editorCtx());
-  if (out) await reloadSessions();
+  if (out) {
+    await reloadSessions();
+    // Si la sesión tiene una pestaña abierta, aplica su nueva fuente sin reconectar.
+    state.tabs.find((t) => t.session.id === out.id)?.applySessionFont(out);
+  }
 }
 
 async function duplicateSession(s: SessionConfig): Promise<void> {
@@ -586,6 +586,71 @@ async function deleteSession(s: SessionConfig): Promise<void> {
   if (!(await confirmDialog('Eliminar sesión', `¿Eliminar "${s.name}" y su credencial guardada?`, 'Eliminar', true))) return;
   await api.sessions.delete(s.id);
   await reloadSessions();
+}
+
+/** Menú contextual de una pestaña (cabecera de pestaña y clic derecho en el terminal). */
+function tabMenuItems(tab: Tab): MenuItem[] {
+  return [
+    { label: 'Editar sesión…', action: () => editTabSession(tab) },
+    { label: 'Duplicar', action: () => void openSession(tab.session) },
+    { label: 'Reconectar', action: () => void tab.reconnect() },
+    { label: 'Renombrar…', action: () => tab.tabEl.dispatchEvent(new MouseEvent('dblclick')) },
+    { label: 'Mostrar/ocultar SFTP', disabled: tab.session.kind !== 'ssh', action: () => void tab.toggleSftp() },
+    { label: 'Buscar…', action: () => tab.toggleSearch(true) },
+    { label: 'Limpiar pantalla', action: () => tab.term.clear() },
+    { label: 'Guardar salida como texto…', action: () => saveScrollback(tab) },
+    { separator: true, label: '' },
+    { label: 'Cerrar las demás', action: () => state.tabs.filter((t) => t !== tab).forEach((t) => void closeTab(t, true)) },
+    { label: 'Cerrar', danger: true, action: () => void closeTab(tab) },
+  ];
+}
+
+/** Abre el editor de la sesión que usa una pestaña. Las sesiones transitorias
+ *  (terminal local / conexión rápida) pueden guardarse desde el editor. */
+function editTabSession(tab: Tab): void {
+  const saved = state.sessions.find((x) => x.id === tab.session.id);
+  if (saved) {
+    void editExisting(saved);
+    return;
+  }
+  void editSession({ ...tab.session }, editorCtx()).then(async (out) => {
+    if (!out) return;
+    await reloadSessions();
+    tab.session.id = out.id;
+    tab.applySessionFont(out);
+  });
+}
+
+// Guardado diferido por pestaña del zoom con Ctrl+rueda.
+const zoomSaves = new Map<string, number>();
+
+/** Ctrl+rueda: ajusta el tamaño de fuente de la sesión de la pestaña bajo el cursor.
+ *  Si la sesión está guardada, el nuevo tamaño queda en ella; las transitorias
+ *  (local / conexión rápida) se aplican hasta cerrar la pestaña. */
+function zoomTab(tab: Tab, steps: number): void {
+  const g = state.settings!;
+  const cur = tab.session.fontSize || g.fontSize;
+  const next = Math.max(6, Math.min(96, cur + steps));
+  if (next === cur) return;
+  tab.session.fontSize = next;
+  tab.applySessionFont(tab.session);
+  // Sustituye el aviso anterior en lugar de apilarlos durante un scroll rápido.
+  for (const n of document.querySelectorAll('#toasts .toast')) {
+    if (n.textContent?.startsWith('Tamaño de fuente')) n.remove();
+  }
+  const saved = state.sessions.find((x) => x.id === tab.session.id);
+  if (saved) {
+    saved.fontSize = next;
+    toast(`Tamaño de fuente: ${next} px (guardado en la sesión)`, 'info', 1600);
+    const prev = zoomSaves.get(tab.connId);
+    if (prev !== undefined) window.clearTimeout(prev);
+    zoomSaves.set(tab.connId, window.setTimeout(() => {
+      zoomSaves.delete(tab.connId);
+      void api.sessions.save(saved).catch((e) => toast(errMsg(e), 'error'));
+    }, 350));
+  } else {
+    toast(`Tamaño de fuente: ${next} px`, 'info', 1600);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -946,6 +1011,7 @@ async function palette(): Promise<void> {
     { label: 'Multi-ejecución', sub: 'Acción', run: toggleMultiExec },
     { label: 'Minimizar/mostrar panel de sesiones', sub: 'Vista', run: toggleSidebar },
     { label: 'Minimizar/mostrar panel SFTP', sub: 'Vista', run: () => void state.active?.toggleSftp() },
+    { label: 'Editar la sesión de la pestaña activa…', sub: 'Acción', run: () => { if (state.active) editTabSession(state.active); } },
     ...(Object.keys(LAYOUT_CELLS) as Layout[]).map((l) => ({ label: `Vista: ${LAYOUT_LABEL[l]}`, sub: 'Vista', run: () => setLayout(l) })),
     { label: 'Macros…', sub: 'Acción', run: () => void macrosDialog() },
     { label: 'Túneles SSH…', sub: 'Acción', run: () => void tunnelsDialog() },
