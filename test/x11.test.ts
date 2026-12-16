@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server, Connection } from 'ssh2';
 import { generateKeyPairChecked } from '../src/main/keys';
-import { parseDisplay, parseXauthority, pickCookie, resolveLocalDisplay, rewriteSetup } from '../src/main/x11';
+import { connectLocalX, parseDisplay, parseXauthority, pickCookie, resolveLocalDisplay, resolveServerExe, rewriteSetup, setupLocalXServer, stopLocalXServer } from '../src/main/x11';
 import { SshConnection, SshDeps } from '../src/main/protocols/ssh';
 import type { SessionConfig } from '../src/shared/types';
 
@@ -243,4 +243,102 @@ test('X11: avisa en el terminal si no hay servidor X local', async () => {
     c.close();
     s.server.close();
   }
+});
+
+// --- Servidor X integrado (Windows) ----------------------------------------------------------
+// Los tests simulan Windows temporalmente (plataforma, resourcesPath y DISPLAY): el runner es
+// Linux y `setupLocalXServer` lee esas tres cosas del proceso. Los tests del archivo se
+// ejecutan en serie, así que la simulación no interfiere con el resto.
+
+/** Ejecuta `fn` simulando Windows: platform «win32» y sin DISPLAY del entorno. */
+async function asWin32<T>(fn: () => Promise<T>): Promise<T> {
+  const prevPlatform = process.platform;
+  const prevResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
+  const prevDisplay = process.env.DISPLAY;
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  delete process.env.DISPLAY; // sin DISPLAY del entorno: la fuente debe ser «predeterminado»
+  try {
+    return await fn();
+  } finally {
+    Object.defineProperty(process, 'platform', { value: prevPlatform, configurable: true });
+    if (prevResources) Object.defineProperty(process, 'resourcesPath', prevResources);
+    else delete (process as unknown as { resourcesPath?: string }).resourcesPath;
+    if (prevDisplay === undefined) delete process.env.DISPLAY;
+    else process.env.DISPLAY = prevDisplay;
+  }
+}
+
+test('X11: localiza el ejecutable del servidor empaquetado (solo Windows)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nexus-xc-'));
+  mkdirSync(join(dir, 'xc'), { recursive: true });
+  assert.equal(resolveServerExe(dir, 'linux'), null, 'fuera de Windows no se usa');
+  assert.equal(resolveServerExe('', 'win32'), null, 'sin resourcesPath (modo desarrollo)');
+  assert.equal(resolveServerExe(dir, 'win32'), null, 'el directorio existe pero falta el exe');
+  const exe = join(dir, 'xc', 'vcxsrv.exe');
+  writeFileSync(exe, '');
+  assert.equal(resolveServerExe(dir, 'win32'), exe);
+});
+
+test('X11: fuera de Windows, setupLocalXServer solo traduce el DISPLAY', async () => {
+  const r = await setupLocalXServer(':7');
+  assert.equal(r.display, ':7');
+  assert.equal(r.target.number, 7);
+  assert.equal(r.spawned, false, 'nunca se lanza nada fuera de Windows');
+});
+
+test('X11: si el usuario fijó su DISPLAY, no se lanza el servidor integrado', async () => {
+  await asWin32(async () => {
+    const r = await setupLocalXServer('127.0.0.1:1');
+    assert.equal(r.display, '127.0.0.1:1');
+    assert.equal(r.spawned, false, 'la elección del usuario manda');
+  });
+});
+
+test('X11: sin servidor empaquetado devuelve el display por defecto sin colgarse', async () => {
+  const empty = mkdtempSync(join(tmpdir(), 'nexus-sinxc-'));
+  await asWin32(async () => {
+    (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath = empty;
+    const t0 = Date.now();
+    const r = await setupLocalXServer();
+    assert.equal(r.display, 'localhost:0.0');
+    assert.equal(r.spawned, false, 'sin exe empaquetado no hay nada que lanzar');
+    assert.ok(Date.now() - t0 < 2000, 'debe responder al instante, no esperar 8 s');
+  });
+});
+
+test('X11: lanza el servidor empaquetado si no hay ninguno alcanzable y lo para al cerrar', async (t) => {
+  if (process.platform !== 'linux') return t.skip('el exe falso es un script de shell (solo Linux)');
+  // El display por defecto en Windows es :0 (puerto 6000); si algo ya escucha ahí, la sonda
+  // daría positivo y no llegaríamos a la ruta de lanzamiento.
+  try {
+    await connectLocalX({ host: 'localhost', port: 6000, number: 0, screen: 0 });
+    return t.skip('ya hay algo escuchando en el puerto 6000');
+  } catch {
+    /* puerto libre: podemos probar */
+  }
+  const res = mkdtempSync(join(tmpdir(), 'nexus-xc-spawn-'));
+  mkdirSync(join(res, 'xc'), { recursive: true });
+  // «vcxsrv.exe» falso: un servidor TCP mínimo en el puerto del display (6000), lo bastante
+  // para que la sonda de `setupLocalXServer` dé positivo.
+  writeFileSync(
+    join(res, 'xc', 'vcxsrv.exe'),
+    `#!/bin/sh\nexec ${process.execPath} -e "require('net').createServer((s)=>s.on('data',(d)=>s.end())).listen(6000)"\n`,
+    { mode: 0o755 },
+  );
+  try {
+    await asWin32(async () => {
+      (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath = res;
+      const r = await setupLocalXServer();
+      assert.equal(r.spawned, true, 'debería lanzar el servidor integrado');
+      assert.equal(r.display, 'localhost:0.0');
+      assert.equal(r.target.port, 6000);
+    });
+  } finally {
+    stopLocalXServer();
+  }
+});
+
+test('X11: parar el servidor integrado sin haberlo lanzado es inofensivo', () => {
+  stopLocalXServer();
+  stopLocalXServer();
 });

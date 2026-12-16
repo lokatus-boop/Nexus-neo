@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 export function writeInstallerLicense() {
   const out = '.test-build/legal.cjs';
   buildSync({ entryPoints: ['src/shared/legal.ts'], outfile: out, format: 'cjs', platform: 'node', logLevel: 'warning' });
-  const { AUTHOR, DISCLAIMER, DISCLAIMER_TITLE } = createRequire(import.meta.url)(`../${out}`);
+  const { AUTHOR, DISCLAIMER, DISCLAIMER_TITLE, THIRD_PARTY } = createRequire(import.meta.url)(`../${out}`);
   const lines = [
     `NEXUS NEO — ${DISCLAIMER_TITLE.toUpperCase()}`,
     `Hecho por ${AUTHOR}`,
@@ -15,6 +15,8 @@ export function writeInstallerLicense() {
     ...DISCLAIMER.flatMap((p) => [p, '']),
     'Al continuar con la instalación declaras que has leído este aviso y aceptas usar Nexus Neo bajo tu propia responsabilidad.',
     '',
+    'COMPONENTES DE TERCEROS',
+    ...THIRD_PARTY.flatMap((p) => [p, '']),
     '-'.repeat(64),
     '',
     readFileSync('LICENSE', 'utf8').trimEnd(),

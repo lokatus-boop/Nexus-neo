@@ -6,6 +6,10 @@ import { writeInstallerLicense } from './legal.mjs';
 const watch = process.argv.includes('--watch');
 const prod = process.argv.includes('--prod');
 mkdirSync('dist/renderer', { recursive: true });
+// Directorio del servidor X empaquetado (lo completa scripts/fetch-vcxsrv.mjs para el build de
+// Windows, único que lo incluye vía extraResources); existe siempre para que electron-builder no
+// falle si se ejecuta a mano sin pasar por npm run dist:win.
+mkdirSync('resources/xc', { recursive: true });
 
 // noVNC (lib CJS) usa un await de nivel superior para detectar H.264 por WebCodecs.
 // Lo convertimos en una asignación asíncrona para poder empaquetarlo como IIFE.

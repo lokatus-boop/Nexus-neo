@@ -1,6 +1,6 @@
 {
   "name": "nexus-neo",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Cliente de acceso remoto multiplataforma: SSH, SFTP, Telnet, Mosh, RDP, VNC, serie, túneles, X11, despliegue masivo y respaldos de equipos de red.",
   "main": "dist/main.js",
   "scripts": {
@@ -12,7 +12,8 @@
     "test": "node scripts/test.mjs",
     "test:ui": "node scripts/build.mjs && node scripts/ui-test.mjs",
     "dist:linux": "npm run build:prod && electron-builder --linux",
-    "dist:win": "npm run build:prod && electron-builder --win",
+    "dist:win": "npm run build:prod && node scripts/fetch-vcxsrv.mjs && electron-builder --win",
+    "fetch:xc": "node scripts/fetch-vcxsrv.mjs",
     "icons": "node scripts/icons.mjs"
   },
   "author": {
@@ -76,7 +77,13 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "resources/xc",
+          "to": "xc"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

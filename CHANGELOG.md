@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.4.8
+
+- **Servidor X integrado en Windows**: el build de Windows lleva VcXsrv (GNU GPL v3, ejecutado como
+  proceso independiente y detenido al cerrar Nexus Neo). Si una sesión SSH con reenvío X11 no
+  encuentra ningún servidor alcanzable para el DISPLAY destino, se lanza automáticamente. El modo
+  portable queda autosuficiente: las apps X11 y el portapapeles compartido —incluido pegar
+  imágenes— funcionan sin instalar VcXsrv ni X410. Si ya tienes un servidor (VcXsrv, X410, WSLg…)
+  o indicas un DISPLAY en la sesión, se usa ese con prioridad y no se lanza el integrado.
+
 ## 0.4.7
 
 - **Zoom con Ctrl+rueda**: manteniendo Ctrl y girando la rueda del ratón sobre un terminal se agranda o

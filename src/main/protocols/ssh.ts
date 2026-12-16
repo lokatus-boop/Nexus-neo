@@ -1,7 +1,7 @@
 // Conexión SSH: shell interactivo, SFTP, túneles, X11 y salto por bastión (ProxyJump).
 import { Client, ClientChannel, ConnectConfig, SFTPWrapper, utils } from 'ssh2';
 import { createHash } from 'node:crypto';
-import { fakeCookie, localXCookie, parseDisplay, proxyX11Channel, resolveLocalDisplay } from '../x11';
+import { fakeCookie, localXCookie, proxyX11Channel, setupLocalXServer } from '../x11';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -186,7 +186,7 @@ export class SshConnection extends TerminalConnection {
     this.tunnels.configure(this.cfg.tunnels || []);
     void this.tunnels.startAuto();
 
-    const x11 = this.cfg.x11 !== false ? this.setupX11(client) : null;
+    const x11 = this.cfg.x11 !== false ? await this.setupX11(client) : null;
     let x11Accepted = false;
     try {
       this.stream = await this.openShell(client, cols, rows, x11);
@@ -247,11 +247,15 @@ export class SshConnection extends TerminalConnection {
     });
   }
 
-  /** Prepara el reenvío X11: cookie falsa para el remoto y proxy hacia el servidor X local. */
-  private setupX11(client: Client): { protocol: string; cookie: string; screen: number } {
-    const { display } = resolveLocalDisplay(this.cfg.x11Display);
-    const target = parseDisplay(display);
-    const real = localXCookie(target);
+  /**
+   * Prepara el reenvío X11: cookie falsa para el remoto y proxy hacia el servidor X local. En
+   * Windows, si no hay servidor alcanzable, levanta el integrado (ver `setupLocalXServer`).
+   */
+  private async setupX11(client: Client): Promise<{ protocol: string; cookie: string; screen: number }> {
+    const { display, target, spawned } = await setupLocalXServer(this.cfg.x11Display);
+    // Si lanzamos el servidor integrado se arranca con «-ac» (sin control de acceso): no hay cookie
+    // local que sustituir, así que la conexión se reenvía sin autenticación.
+    const real = spawned ? null : localXCookie(target);
     const fake = fakeCookie();
     let warned = false;
     client.on('x11', (_info, accept) => {
@@ -262,8 +266,9 @@ export class SshConnection extends TerminalConnection {
         }
         if (warned) return;
         warned = true;
-        const hint =
-          process.platform === 'win32'
+        const hint = spawned
+          ? 'El servidor X integrado de Nexus Neo no responde; comprueba el firewall de Windows.'
+          : process.platform === 'win32'
             ? 'Inicia un servidor X en Windows (VcXsrv con «Disable access control», X410…) o indica su DISPLAY en la sesión.'
             : 'Comprueba que hay una sesión gráfica (DISPLAY/XWayland) o indica la pantalla en la sesión.';
         this.emitData(`\r\n\x1b[33m[X11] No se pudo conectar con el servidor X local ${display} (${msg}). ${hint}\x1b[0m\r\n`);

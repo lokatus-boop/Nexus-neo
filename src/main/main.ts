@@ -18,6 +18,7 @@ import { TelnetConnection } from './protocols/telnet';
 import { MoshConnection } from './protocols/mosh';
 import { SerialConnection, listSerialPorts } from './protocols/serial';
 import { launchExternal } from './protocols/external';
+import { stopLocalXServer } from './x11';
 import * as sftpOps from './sftp-ops';
 import { SessionLogger } from './session-log';
 import { generateKey, installPublicKey, listKeys, sshDir, KeyType } from './keys';
@@ -816,5 +817,6 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   sync?.stop();
   netops?.stop();
+  stopLocalXServer();
   void Promise.all([servers.stopAll(), rdpGateway.stop()]).finally(() => app.quit());
 });

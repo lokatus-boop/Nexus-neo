@@ -33,7 +33,7 @@ alternativa moderna y abierta a las «navajas suizas» de terminal para administ
 | **Bastiones (ProxyJump)** | Saltos encadenados a través de otras sesiones guardadas. |
 | **Explorador SFTP** | Panel lateral redimensionable junto al terminal: navegar, subir/descargar (también carpetas completas y arrastrar y soltar desde el escritorio), barra de progreso, crear carpetas, renombrar, borrar, `chmod`, copiar ruta y **editar archivos remotos en el momento**. |
 | **Túneles SSH** | Local (`-L`), remoto (`-R`) y dinámico SOCKS5 (`-D`). Se definen por sesión con arranque automático o se crean al vuelo; gestor con estado y nº de conexiones activas. |
-| **Reenvío X11** | Activado por defecto. En Linux usa el servidor X de la sesión (Xorg o XWayland) sin instalar nada; en Windows, un servidor X como VcXsrv o X410. Cookie falsa hacia el servidor, como OpenSSH. |
+| **Reenvío X11** | Activado por defecto. En Linux usa el servidor X de la sesión (Xorg o XWayland); en Windows lleva VcXsrv integrado y lo lanza cuando no hay ninguno disponible (también sirve uno externo, como X410). Cookie falsa hacia el servidor, como OpenSSH. |
 | **Terminal local** | Detección automática de shells: PowerShell 7, Windows PowerShell, CMD, WSL y Git Bash en Windows; los de `/etc/shells` en Linux. |
 | **Telnet** | Con negociación de eco, SGA, tamaño de ventana (NAWS) y tipo de terminal. |
 | **Puerto serie** | Lista de puertos detectados, baudios, bits de datos/parada, paridad y eco local. |
@@ -81,7 +81,6 @@ respaldos de configuración, temas personalizables y plugins.
 Próximas funciones:
 
 - [ ] Desacoplar pestañas en ventanas propias y reproducción de los registros de sesión.
-- [ ] **Servidor X11 integrado en Windows** (empaquetar VcXsrv/Xming opcional) para no depender de software externo.
 - [ ] **rlogin, FTP/FTPS, XDMCP** y sesiones de explorador de archivos (S3, WebDAV).
 - [ ] Ampliar la API de plugins (nuevos protocolos y paneles).
 - [ ] SFTP que **sigue la carpeta del terminal**, cola de transferencias en paralelo y reanudación.

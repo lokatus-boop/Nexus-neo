@@ -48,8 +48,9 @@ Descarga de la página de *Releases* del repositorio una de estas dos opciones:
 - **Portable** (`Nexus Neo x.y.z.exe`): no se instala; se ejecuta desde cualquier carpeta o un USB.
   Lee también el [modo portable](#21-dónde-se-guardan-los-datos-y-modo-portable).
 
-Requisitos: Windows 10 o 11 de 64 bits. Para el reenvío X11 necesitas un servidor X para Windows (VcXsrv,
-X410…). El resto no depende de nada externo.
+Requisitos: Windows 10 o 11 de 64 bits. No depende de nada externo: para el reenvío X11 lleva VcXsrv
+integrado, que se lanza solo si no hay ningún servidor X disponible (también funciona uno externo,
+como X410, o el que indiques en la sesión).
 
 ### Linux
 

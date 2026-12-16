@@ -11,6 +11,9 @@ Nexus Neo es un proyecto independiente y no está afiliado, patrocinado ni respa
 
 Al continuar con la instalación declaras que has leído este aviso y aceptas usar Nexus Neo bajo tu propia responsabilidad.
 
+COMPONENTES DE TERCEROS
+El build de Windows incluye VcXsrv 21.1.16.1 (https://github.com/marchaesen/vcxsrv), un servidor X para Windows licenciado bajo la GNU GPL v3. Nexus Neo lo ejecuta como proceso separado únicamente cuando no hay ningún servidor X disponible y lo detiene al cerrar la aplicación; al ser una mera agregación (no enlaza ni deriva de él), la licencia MIT de Nexus Neo no se ve afectada. El texto completo de la GPL v3 y la referencia al código fuente se incluyen en la carpeta «xc» junto al programa.
+
 ----------------------------------------------------------------
 
 MIT License

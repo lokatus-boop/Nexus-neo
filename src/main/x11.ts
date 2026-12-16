@@ -2,7 +2,12 @@
 // X que llegan del servidor SSH, sustituyendo la cookie falsa que se envía al remoto por la real
 // (igual que hace OpenSSH). Así la cookie real nunca sale de este equipo y funciona aunque no
 // esté instalado el programa `xauth`.
+//
+// En Windows no suele haber ningún servidor X instalado; para que el modo «portable» sea
+// autosuficiente, cuando no hay ninguno alcanzable se lanza el que va empaquetado en el propio
+// cliente (VcXsrv, en resources/xc). Ver `resolveServerExe`/`setupLocalXServer` más abajo.
 import { randomBytes } from 'node:crypto';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { connect as netConnect, Socket } from 'node:net';
 import { homedir, hostname } from 'node:os';
@@ -256,4 +261,119 @@ export function proxyX11Channel(
     );
   };
   remote.on('data', onData);
+}
+
+// --- Servidor X integrado (Windows) -----------------------------------------
+// Windows no trae servidor X. Para no obligar al usuario a instalar VcXsrv a parte, el build
+// Windows lleva uno dentro (resources/xc/vcxsrv.exe, vía `extraResources`). Si una sesión SSH
+// pide reenvío X11 y no hay ningún servidor alcanzable en el display destino, se lanza ese.
+
+let spawnedProc: ChildProcess | null = null;
+let spawnPromise: Promise<void> | null = null;
+
+/** Ruta del ejecutable del servidor X empaquetado, o null si no existe / no es Windows. */
+export function resolveServerExe(
+  resourcesDir: string = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath ?? '',
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (platform !== 'win32' || !resourcesDir) return null;
+  const exe = join(resourcesDir, 'xc', 'vcxsrv.exe');
+  return existsSync(exe) ? exe : null;
+}
+
+/** ¿Hay algo escuchando en el display destino? (un servidor X ya en marcha, del usuario o de WSLg). */
+async function probeX(target: DisplayTarget): Promise<boolean> {
+  try {
+    const s = await connectLocalX(target);
+    s.destroy();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Espera (sondeando) a que el servidor empiece a aceptar conexiones. */
+async function waitForX(target: DisplayTarget, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await probeX(target)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** Lanza el servidor X empaquetado en modo ventana múltiple, con portapapeles y sin control de acceso. */
+function spawnLocalXServer(exe: string, target: DisplayTarget): ChildProcess | null {
+  if (process.platform !== 'win32') return null;
+  // `-ac` desactiva el control de acceso: el proxy envía la conexión sin cookie (no hay cookie
+  // local que sustituir). El servidor solo es alcanzable desde este equipo en la práctica porque
+  // el proxy conecta por loopback; el firewall de Windows filtra el acceso externo.
+  const args = [`:${target.number}`, '-multiwindow', '-clipboard', '-ac'];
+  try {
+    const proc = spawn(exe, args, { stdio: 'ignore', windowsHide: true });
+    proc.on('error', () => {
+      spawnedProc = null;
+    });
+    proc.unref();
+    return proc;
+  } catch {
+    return null;
+  }
+}
+
+/** Lanza el servidor integrado (una sola vez) y espera a que acepte conexiones. */
+async function ensureSpawned(exe: string, target: DisplayTarget): Promise<void> {
+  if (spawnedProc && spawnedProc.exitCode === null && spawnedProc.signalCode === null) return;
+  if (spawnPromise) {
+    await spawnPromise;
+    if (spawnedProc && spawnedProc.exitCode === null && spawnedProc.signalCode === null) return;
+  }
+  spawnPromise = (async () => {
+    const proc = spawnLocalXServer(exe, target);
+    if (!proc) return;
+    spawnedProc = proc;
+    const ok = await waitForX(target, 8000);
+    if (!ok) {
+      // No arrancó (puerto ocupado, binario dañado…): lo descartamos para reintentar en el futuro.
+      try {
+        proc.kill();
+      } catch {
+        /* ya había muerto */
+      }
+      if (spawnedProc === proc) spawnedProc = null;
+    }
+  })();
+  await spawnPromise;
+}
+
+/**
+ * Resuelve el servidor X local que usará el proxy. En Windows, si el usuario no fijó un DISPLAY
+ * y no hay nada escuchando en el destino, levanta el servidor X integrado cuando va empaquetado.
+ * `spawned` indica si el proceso lo lanzamos nosotros (en ese caso no hay cookie que sustituir).
+ */
+export async function setupLocalXServer(
+  override?: string,
+): Promise<{ display: string; target: DisplayTarget; spawned: boolean }> {
+  const { display, source } = resolveLocalDisplay(override);
+  const target = parseDisplay(display);
+  if (process.platform !== 'win32') return { display, target, spawned: false };
+  if (source !== 'predeterminado') return { display, target, spawned: false }; // el usuario fijó su servidor
+  if (await probeX(target)) return { display, target, spawned: false }; // ya hay servidor
+  const exe = resolveServerExe();
+  if (!exe) return { display, target, spawned: false }; // sin paquete: el proxy avisará del error
+  await ensureSpawned(exe, target);
+  return { display, target, spawned: true };
+}
+
+/** Mata el servidor X integrado si lo lanzamos nosotros (al cerrar la aplicación). */
+export function stopLocalXServer(): void {
+  if (spawnedProc) {
+    try {
+      spawnedProc.kill();
+    } catch {
+      /* ya había muerto */
+    }
+    spawnedProc = null;
+  }
+  spawnPromise = null;
 }

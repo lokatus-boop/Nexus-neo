@@ -1,7 +1,7 @@
 // «Acerca de» y aceptación del aviso legal en el primer arranque.
 import { api } from './api';
 import { el, checkbox, modal } from './ui';
-import { AUTHOR, DISCLAIMER, DISCLAIMER_TITLE, DISCLAIMER_VERSION, REPO_URL } from '../shared/legal';
+import { AUTHOR, DISCLAIMER, DISCLAIMER_TITLE, DISCLAIMER_VERSION, REPO_URL, THIRD_PARTY } from '../shared/legal';
 import type { Settings } from '../shared/types';
 
 export interface AboutInfo {
@@ -37,6 +37,8 @@ export async function aboutDialog(info: AboutInfo): Promise<void> {
     v ? el('p', { class: 'about-meta' }, `Electron ${v.electron} · Chromium ${v.chrome} · Node ${v.node} · ${info.platform}`) : null,
     el('h3', {}, DISCLAIMER_TITLE),
     disclaimerBlock(),
+    el('h3', {}, 'Componentes de terceros'),
+    el('div', { class: 'disclaimer' }, ...THIRD_PARTY.map((p) => el('p', {}, p))),
   );
   await modal<boolean>('Acerca de Nexus Neo', body, [{ label: 'Cerrar', value: true, kind: 'primary' }], { dismiss: false, wide: true });
 }
