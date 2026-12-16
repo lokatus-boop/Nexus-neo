@@ -29,6 +29,10 @@ const MARKER = join(OUT, `.vcxsrv-version`);
 // y familias de fuentes redundantes para no inflar el portable (~65 MB en vez de ~100 MB).
 const TOP_FILES = [
   'vcxsrv.exe',
+  // XWin compila el mapa de teclas al arrancar lanzando xkbcomp; sin este ejecutable el servidor
+  // aborta con «Failed to activate virtual core keyboard: 2» (issue #3 de marchaesen/vcxsrv).
+  // Solo necesita libX11.dll y VCRUNTIME140.dll, que ya van en esta lista.
+  'xkbcomp.exe',
   '.Xdefaults',
   'X0.hosts',
   'XErrorDB',
@@ -156,10 +160,10 @@ alcanable, y se detiene al cerrar Nexus Neo.
 Nexus Neo (MIT) no enlaza ni deriva de este componente: lo ejecuta como proceso
 independiente, de modo que su licencia no se ve afectada (mera agregación).
 
-Se incluye un subconjunto deliberado del paquete original: el servidor, sus
-DLL y datos de ejecución (teclas xkb, bitmaps de cursor, traducciones y
-fuentes 75dpi/misc/TTF/cyrillic/encodings). Se omiten instaladores auxiliares,
-aplicaciones de ejemplo y familias de fuentes redundantes (100dpi, OTF, Type1,
+Se incluye un subconjunto deliberado del paquete original: el servidor, la utilidad xkbcomp (que
+necesita para compilar el mapa de teclas), sus DLL y datos de ejecución (teclas xkb, bitmaps de
+cursor, traducciones y fuentes 75dpi/misc/TTF/cyrillic/encodings). Se omiten instaladores
+auxiliares, aplicaciones de ejemplo y familias de fuentes redundantes (100dpi, OTF, Type1,
 Speedo, terminus-font) para reducir el tamaño del portable.
 
 `,

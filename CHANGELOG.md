@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.4.9
+
+- **Corrección del servidor X integrado en Windows**: faltaba en el paquete `xkbcomp.exe`, la utilidad
+  que VcXsrv lanza al arrancar para compilar el mapa de teclas; sin ella el servidor abortaba con
+  «Failed to activate virtual core keyboard: 2» y las apps X11 no abrían. Ahora se incluye (solo
+  necesita DLLs que ya venían). El manual añade una nota por si el antivirus/Defender llega a ponerlo
+  en cuarentena.
+
 ## 0.4.8
 
 - **Servidor X integrado en Windows**: el build de Windows lleva VcXsrv (GNU GPL v3, ejecutado como
