@@ -70,7 +70,16 @@ async function main() {
   await page.check('.modal .first-run input[type=checkbox]');
   await acceptBtn.click();
   await page.waitForSelector('.modal', { state: 'detached' });
-  if (!JSON.parse(readFileSync(join(dataDir, 'settings.json'), 'utf8')).disclaimerAccepted) throw new Error('No se guardó la aceptación del aviso');
+  // La aceptación se guarda DESPUÉS de cerrar el modal (about.ts), así que se espera a que llegue al disco.
+  const accepted = () => {
+    try {
+      return !!JSON.parse(readFileSync(join(dataDir, 'settings.json'), 'utf8')).disclaimerAccepted;
+    } catch {
+      return false; // archivo a medio escribir
+    }
+  };
+  for (let i = 0; i < 50 && !accepted(); i++) await new Promise((r) => setTimeout(r, 100));
+  if (!accepted()) throw new Error('No se guardó la aceptación del aviso');
   console.log('✔ aviso legal en el primer arranque');
 
   await page.waitForSelector('#welcome .card-btn');
