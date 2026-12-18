@@ -302,7 +302,7 @@ test('X11: el servidor empaquetado en xc.tar.gz se extrae una sola vez y se reut
   // El tar que generamos es estándar: GNU tar lo lista igual (si está instalado).
   const gnu = spawnSync('tar', ['tzf', tgz], { encoding: 'utf8' });
   if (gnu.status === 0) {
-    const files = gnu.stdout.split('\n').filter((l) => l && !l.endsWith('/')).sort();
+    const files = gnu.stdout.split(/\r?\n/).filter((l) => l && !l.endsWith('/')).sort();
     assert.deepEqual(files, ['fonts/75dpi/fonts.dir', 'vcxsrv.exe', 'xkbcomp.exe', 'xkbdata/symbols/es']);
   }
 
