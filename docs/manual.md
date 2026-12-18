@@ -46,7 +46,10 @@ Descarga de la página de *Releases* del repositorio una de estas dos opciones:
 - **Instalador** (`Nexus Neo Setup x.y.z.exe`): te deja elegir la carpeta de instalación y crea accesos
   directos. Antes de instalar muestra la licencia y el aviso legal.
 - **Portable** (`Nexus Neo x.y.z.exe`): no se instala; se ejecuta desde cualquier carpeta o un USB.
-  Lee también el [modo portable](#21-dónde-se-guardan-los-datos-y-modo-portable).
+  Lee también el [modo portable](#21-dónde-se-guardan-los-datos-y-modo-portable). Ten en cuenta que
+  cada vez que lo abres se descomprime entero en la carpeta temporal (y se borra al cerrar), así que
+  tarda unos segundos más en arrancar que la versión instalada, sobre todo con el antivirus activo. Si
+  lo usas a diario en el mismo equipo, el instalador arranca al momento.
 
 Requisitos: Windows 10 o 11 de 64 bits. No depende de nada externo: para el reenvío X11 lleva VcXsrv
 integrado, que se lanza solo si no hay ningún servidor X disponible (también funciona uno externo,
@@ -745,7 +748,11 @@ La ruta exacta aparece al pie de **Ajustes**. Contenido:
 | `logs/` | Registros de sesiones (por defecto). |
 
 **Modo portable**: crea un archivo vacío llamado `portable` junto al ejecutable y los datos se guardarán en
-`data/` a su lado. Así puedes llevar Nexus Neo en un USB.
+`data/` a su lado. Así puedes llevar Nexus Neo en un USB. Funciona también con el `.exe` portable de
+Windows (el archivo `portable` va junto a ese `.exe`).
+
+En Windows, la carpeta de datos incluye además `xserver/`: el servidor X integrado, que se extrae ahí la
+primera vez que una sesión SSH lo necesita (unos 60 MB) y se reutiliza después.
 
 **Copia de seguridad**: basta con copiar la carpeta de datos. Para pasar sesiones a otro equipo sin la bóveda
 usa Exportar, o mejor la sincronización cifrada.

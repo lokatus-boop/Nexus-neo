@@ -1,13 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, AddressInfo, Socket } from 'node:net';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server, Connection } from 'ssh2';
 import { generateKeyPairChecked } from '../src/main/keys';
 import { connectLocalX, parseDisplay, parseXauthority, pickCookie, resolveLocalDisplay, resolveServerExe, rewriteSetup, setupLocalXServer, stopLocalXServer } from '../src/main/x11';
 import { SshConnection, SshDeps } from '../src/main/protocols/ssh';
+import { extractTar } from '../src/main/xc-pack';
+// @ts-expect-error: script .mjs sin tipos (lo usa fetch-vcxsrv.mjs para generar xc.tar.gz)
+import { packDir } from '../scripts/tar-pack.mjs';
 import type { SessionConfig } from '../src/shared/types';
 
 function xauthEntry(family: number, address: Buffer, number: string, name: string, data: Buffer): Buffer {
@@ -277,6 +281,57 @@ test('X11: localiza el ejecutable del servidor empaquetado (solo Windows)', () =
   const exe = join(dir, 'xc', 'vcxsrv.exe');
   writeFileSync(exe, '');
   assert.equal(resolveServerExe(dir, 'win32'), exe);
+});
+
+test('X11: el servidor empaquetado en xc.tar.gz se extrae una sola vez y se reutiliza', () => {
+  // Paquete de prueba con la misma forma que el real: exe, DLL y subcarpetas anidadas.
+  const src = mkdtempSync(join(tmpdir(), 'nexus-xc-src-'));
+  writeFileSync(join(src, 'vcxsrv.exe'), 'MZ falso');
+  writeFileSync(join(src, 'xkbcomp.exe'), Buffer.alloc(1300, 7)); // > 2 bloques de 512
+  mkdirSync(join(src, 'fonts', '75dpi'), { recursive: true });
+  writeFileSync(join(src, 'fonts', '75dpi', 'fonts.dir'), 'vacío\n');
+  mkdirSync(join(src, 'xkbdata', 'symbols'), { recursive: true });
+  writeFileSync(join(src, 'xkbdata', 'symbols', 'es'), Buffer.alloc(0));
+
+  const res = mkdtempSync(join(tmpdir(), 'nexus-xc-res-'));
+  mkdirSync(join(res, 'xc'));
+  const tgz = join(res, 'xc', 'xc.tar.gz');
+  assert.equal(packDir(src, tgz), 4);
+  writeFileSync(`${tgz}.id`, 'prueba-1\n');
+
+  // El tar que generamos es estándar: GNU tar lo lista igual (si está instalado).
+  const gnu = spawnSync('tar', ['tzf', tgz], { encoding: 'utf8' });
+  if (gnu.status === 0) {
+    const files = gnu.stdout.split(/\r?\n/).filter((l) => l && !l.endsWith('/')).sort();
+    assert.deepEqual(files, ['fonts/75dpi/fonts.dir', 'vcxsrv.exe', 'xkbcomp.exe', 'xkbdata/symbols/es']);
+  }
+
+  const cache = mkdtempSync(join(tmpdir(), 'nexus-xc-cache-'));
+  const exe = resolveServerExe(res, 'win32', cache);
+  assert.equal(exe, join(cache, 'prueba-1', 'vcxsrv.exe'));
+  assert.equal(readFileSync(exe!, 'utf8'), 'MZ falso');
+  assert.deepEqual(readFileSync(join(cache, 'prueba-1', 'xkbcomp.exe')), Buffer.alloc(1300, 7));
+  assert.equal(readFileSync(join(cache, 'prueba-1', 'fonts', '75dpi', 'fonts.dir'), 'utf8'), 'vacío\n');
+  assert.ok(existsSync(join(cache, 'prueba-1', 'xkbdata', 'symbols', 'es')));
+
+  // Segunda vez: no vuelve a extraer (marcamos la copia y comprobamos que sigue ahí).
+  writeFileSync(join(cache, 'prueba-1', 'marca'), '');
+  assert.equal(resolveServerExe(res, 'win32', cache), exe);
+  assert.ok(existsSync(join(cache, 'prueba-1', 'marca')));
+
+  // Paquete nuevo (otra huella): se extrae aparte y se borra la copia anterior.
+  writeFileSync(`${tgz}.id`, 'prueba-2\n');
+  assert.equal(resolveServerExe(res, 'win32', cache), join(cache, 'prueba-2', 'vcxsrv.exe'));
+  assert.deepEqual(readdirSync(cache), ['prueba-2']);
+});
+
+test('X11: el lector de tar no escribe fuera del destino', () => {
+  const h = Buffer.alloc(1536, 0);
+  h.write('../fuera.txt', 0, 'utf8');
+  h.write('0000000000 ', 124, 'ascii');
+  h.write('0', 156, 'ascii');
+  const dest = mkdtempSync(join(tmpdir(), 'nexus-xc-evil-'));
+  assert.throws(() => extractTar(h, join(dest, 'dentro')), /fuera del destino/);
 });
 
 test('X11: fuera de Windows, setupLocalXServer solo traduce el DISPLAY', async () => {

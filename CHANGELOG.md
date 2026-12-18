@@ -1,5 +1,21 @@
 # Cambios
 
+## 0.4.10
+
+- **Arranque mucho más rápido del `.exe` portable de Windows**: el portable descomprime toda la app en
+  la carpeta temporal en cada arranque, y desde la 0.4.8 un build con el servidor X integrado llevaba
+  ~3.100 archivos sueltos de VcXsrv (fuentes, mapas de teclas…) que el antivirus inspeccionaba uno a
+  uno. Ahora VcXsrv va en un solo archivo comprimido (`xc.tar.gz`, 31 MB) que se extrae una única
+  vez en la carpeta de datos (`xserver/`) la primera vez que una sesión SSH necesita el servidor X.
+- **Paquete más ligero**: solo se incluyen los idiomas de Chromium que usa la app (español e inglés,
+  −40 MB) y se quitan del paquete restos de compilación de los módulos nativos (fuentes C/C++,
+  `.obj`, `.pdb`, `.tlog`…) y binarios de macOS/Android. El portable pasa de ~515 archivos a ~180.
+- **El build de CI de Windows incluye de verdad el servidor X integrado**: hasta ahora el flujo de
+  publicación no ejecutaba `npm run fetch:xc`, así que los `.exe` de *Releases* de la 0.4.8 y 0.4.9
+  no lo llevaban.
+- **Modo portable**: el archivo `portable` junto al `.exe` portable de Windows ahora sí se detecta
+  (antes se buscaba en la carpeta temporal donde se descomprime).
+
 ## 0.4.9
 
 - **Corrección del servidor X integrado en Windows**: faltaba en el paquete `xkbcomp.exe`, la utilidad

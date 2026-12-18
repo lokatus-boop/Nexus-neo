@@ -18,7 +18,7 @@ import { TelnetConnection } from './protocols/telnet';
 import { MoshConnection } from './protocols/mosh';
 import { SerialConnection, listSerialPorts } from './protocols/serial';
 import { launchExternal } from './protocols/external';
-import { stopLocalXServer } from './x11';
+import { setXServerCacheDir, stopLocalXServer } from './x11';
 import * as sftpOps from './sftp-ops';
 import { SessionLogger } from './session-log';
 import { generateKey, installPublicKey, listKeys, sshDir, KeyType } from './keys';
@@ -29,9 +29,11 @@ import type { AuthPrompt, BackupJob, ConfigTemplate, PluginPermission, ThemeDef,
 
 // ---------------------------------------------------------------------------
 // Directorio de datos: modo portable si existe un archivo "portable" junto al ejecutable.
+// El .exe portable de Windows se descomprime y ejecuta desde %TEMP%; la carpeta donde está de verdad
+// el .exe la da PORTABLE_EXECUTABLE_DIR (la fija su lanzador).
 function dataDir(): string {
   if (process.env.NEXUS_NEO_DATA_DIR) return process.env.NEXUS_NEO_DATA_DIR;
-  const exeDir = dirname(process.execPath);
+  const exeDir = process.env.PORTABLE_EXECUTABLE_DIR || dirname(process.execPath);
   if (existsSync(join(exeDir, 'portable'))) return join(exeDir, 'data');
   return join(app.getPath('userData'), 'data');
 }
@@ -776,6 +778,7 @@ setInterval(async () => {
 app.whenReady().then(async () => {
   store = new Store(dataDir());
   servers.stateDir = join(store.dir, 'servidores');
+  setXServerCacheDir(join(store.dir, 'xserver'));
   await store.init();
   vault = new Vault(join(store.dir, 'vault.json'));
   sync = new SyncManager({

@@ -1,6 +1,6 @@
 {
   "name": "nexus-neo",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Cliente de acceso remoto multiplataforma: SSH, SFTP, Telnet, Mosh, RDP, VNC, serie, túneles, X11, despliegue masivo y respaldos de equipos de red.",
   "main": "dist/main.js",
   "scripts": {
@@ -55,7 +55,15 @@
     },
     "files": [
       "dist/**/*",
-      "package.json"
+      "package.json",
+      "!**/node_modules/**/*.{obj,iobj,ipdb,pdb,tlog,lib,exp,ilk,lastbuildstate,recipe,vcxproj,filters,sln,cc,cpp,c,h,hpp,inl,gyp,gypi,map,md,ts}",
+      "!**/node_modules/**/prebuilds/{darwin-*,android-*}/**",
+      "!**/node_modules/**/{deps,third_party}/**"
+    ],
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
     ],
     "asarUnpack": [
       "node_modules/node-pty/**",
