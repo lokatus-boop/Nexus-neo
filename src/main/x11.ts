@@ -10,9 +10,10 @@ import { randomBytes } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { connect as netConnect, Socket } from 'node:net';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
+import { prepareXServerDir } from './xc-pack';
 
 export interface DisplayTarget {
   /** Socket Unix (Linux/macOS). */
@@ -265,20 +266,40 @@ export function proxyX11Channel(
 
 // --- Servidor X integrado (Windows) -----------------------------------------
 // Windows no trae servidor X. Para no obligar al usuario a instalar VcXsrv a parte, el build
-// Windows lleva uno dentro (resources/xc/vcxsrv.exe, vía `extraResources`). Si una sesión SSH
-// pide reenvío X11 y no hay ningún servidor alcanzable en el display destino, se lanza ese.
+// Windows lleva uno dentro (resources/xc/xc.tar.gz, vía `extraResources`; ver xc-pack.ts). Si una
+// sesión SSH pide reenvío X11 y no hay ningún servidor alcanzable en el display destino, se extrae
+// (solo la primera vez) y se lanza ese.
 
 let spawnedProc: ChildProcess | null = null;
 let spawnPromise: Promise<void> | null = null;
 
-/** Ruta del ejecutable del servidor X empaquetado, o null si no existe / no es Windows. */
+let xServerCacheDir = join(tmpdir(), 'nexus-neo-xserver');
+
+/** Carpeta persistente donde se extrae el servidor X empaquetado (main.ts la pone en la de datos). */
+export function setXServerCacheDir(dir: string): void {
+  xServerCacheDir = dir;
+}
+
+/**
+ * Ruta del ejecutable del servidor X empaquetado, o null si no existe / no es Windows. Acepta el
+ * paquete en un solo archivo (xc/xc.tar.gz, que se extrae una vez en `cacheDir`) y, por compatibilidad,
+ * la carpeta suelta de builds anteriores (xc/vcxsrv.exe).
+ */
 export function resolveServerExe(
   resourcesDir: string = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath ?? '',
   platform: NodeJS.Platform = process.platform,
+  cacheDir: string = xServerCacheDir,
 ): string | null {
   if (platform !== 'win32' || !resourcesDir) return null;
-  const exe = join(resourcesDir, 'xc', 'vcxsrv.exe');
-  return existsSync(exe) ? exe : null;
+  const loose = join(resourcesDir, 'xc', 'vcxsrv.exe');
+  if (existsSync(loose)) return loose;
+  const tar = join(resourcesDir, 'xc', 'xc.tar.gz');
+  if (!existsSync(tar)) return null;
+  try {
+    return join(prepareXServerDir(tar, cacheDir), 'vcxsrv.exe');
+  } catch {
+    return null; // disco lleno, sin permisos…: el proxy avisará de que no hay servidor X
+  }
 }
 
 /** ¿Hay algo escuchando en el display destino? (un servidor X ya en marcha, del usuario o de WSLg). */

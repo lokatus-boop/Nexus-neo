@@ -38,6 +38,10 @@ jobs:
         run: |
           npx playwright install-deps chromium
           NEXUS_RDP_TEST=127.0.0.1:3389 xvfb-run -a npm run test:ui
+      - name: Servidor X integrado (Windows)
+        # VcXsrv empaquetado en resources/xc/xc.tar.gz (ver scripts/fetch-vcxsrv.mjs); 7-Zip ya viene en el runner.
+        if: runner.os == 'Windows'
+        run: npm run fetch:xc
       - name: Empaquetar
         run: npm run build:prod && npx electron-builder ${{ runner.os == 'Windows' && '--win' || '--linux' }} --publish never
       - uses: actions/upload-artifact@v4

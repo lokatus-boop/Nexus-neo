@@ -1,5 +1,8 @@
 // Descarga VcXsrv (servidor X para Windows, GPL-3.0) y deja un subconjunto funcional en
 // resources/xc, que electron-builder empaqueta como extraResources («resources/xc» → «xc»).
+// El servidor va dentro de UN solo archivo, resources/xc/xc.tar.gz (más su licencia al lado): el .exe
+// portable descomprime toda la app en %TEMP% en cada arranque y ~3000 archivos sueltos lo hacían
+// lentísimo. La app lo extrae una única vez cuando hace falta (src/main/xc-pack.ts).
 // El build Windows lanza ese servidor cuando no hay ninguno alcanzable (ver src/main/x11.ts),
 // para que el modo portable sea autosuficiente sin instalar nada en el equipo del usuario.
 //
@@ -12,6 +15,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { packDir } from './tar-pack.mjs';
 
 const VERSION = '21.1.16.1'; // etiqueta del release en github.com/marchaesen/vcxsrv
 const ASSET = `vcxsrv-64.21.1.16.1.installer.noadmin.exe`;
@@ -21,7 +25,11 @@ const COPYING_URL = 'https://raw.githubusercontent.com/marchaesen/vcxsrv/master/
 
 const CACHE = join('resources', '.cache');
 const OUT = join('resources', 'xc');
+const STAGE = join(CACHE, 'xc'); // subconjunto suelto, antes de empaquetarlo en xc.tar.gz
+const TAR = join(OUT, 'xc.tar.gz');
 const MARKER = join(OUT, `.vcxsrv-version`);
+// Cambia este número si cambia la selección de archivos o el formato (fuerza a regenerar el paquete).
+const PACK_REV = 3;
 
 // Qué se empaqueta: el servidor, sus DLL y los datos que necesita en tiempo de ejecución
 // (mapas de teclas, cursor/bitmaps, traducciones y un subconjunto de fuentes). Se omiten a
@@ -100,7 +108,7 @@ function dirSizeMb(dir) {
 }
 
 // --- ¿Ya está? ---------------------------------------------------------------------------
-if (existsSync(MARKER) && readFileSync(MARKER, 'utf8').trim() === VERSION && existsSync(join(OUT, 'vcxsrv.exe'))) {
+if (existsSync(MARKER) && readFileSync(MARKER, 'utf8').trim() === `${VERSION}+${PACK_REV}` && existsSync(TAR)) {
   console.log(`fetch-vcxsrv: resources/xc ya contiene VcXsrv ${VERSION}; nada que hacer.`);
   process.exit(0);
 }
@@ -128,17 +136,25 @@ const r = spawnSync(sevenZip, ['x', `-o${extractDir}`, '-y', installer], { encod
 if (r.status !== 0) fail(`7-Zip no pudo extraer el instalador:\n${(r.stdout || '') + (r.stderr || '')}`);
 if (!existsSync(join(extractDir, 'vcxsrv.exe'))) fail('la extracción no contiene vcxsrv.exe');
 
-// --- Componer resources/xc ------------------------------------------------------------------
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
+// --- Componer el subconjunto y empaquetarlo en resources/xc/xc.tar.gz --------------------------
+rmSync(STAGE, { recursive: true, force: true });
+mkdirSync(STAGE, { recursive: true });
 for (const f of TOP_FILES) {
   const src = join(extractDir, f);
   if (!existsSync(src)) fail(`faltaba «${f}» en la extracción (¿cambió el paquete?)`);
-  cpSync(src, join(OUT, f));
+  cpSync(src, join(STAGE, f));
 }
-mkdirSync(join(OUT, 'fonts'), { recursive: true });
-for (const d of TOP_DIRS) cpSync(join(extractDir, d), join(OUT, d), { recursive: true });
-for (const f of FONT_ITEMS) cpSync(join(extractDir, 'fonts', f), join(OUT, 'fonts', f), { recursive: true });
+mkdirSync(join(STAGE, 'fonts'), { recursive: true });
+for (const d of TOP_DIRS) cpSync(join(extractDir, d), join(STAGE, d), { recursive: true });
+for (const f of FONT_ITEMS) cpSync(join(extractDir, 'fonts', f), join(STAGE, 'fonts', f), { recursive: true });
+const stageMb = dirSizeMb(STAGE);
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+const packed = packDir(STAGE, TAR);
+// Huella del paquete: la app la usa para saber si su copia extraída está al día.
+writeFileSync(`${TAR}.id`, `${VERSION}-${sha256File(TAR).slice(0, 16)}\n`);
+rmSync(STAGE, { recursive: true, force: true });
 
 // Licencia: el texto GPL-3.0 completo + un aviso de qué es esto y de dónde sale.
 await download(COPYING_URL, join(OUT, 'GPL-3.0.txt'));
@@ -149,7 +165,7 @@ writeFileSync(
 Nexus Neo incluye este servidor X para Windows para que el reenvío X11 y el
 portapapeles compartido funcionen sin instalar nada extra en el equipo. Se
 lanza como **proceso separado** únicamente cuando no hay ningún servidor X
-alcanable, y se detiene al cerrar Nexus Neo.
+alcanzable, y se detiene al cerrar Nexus Neo.
 
 - Programa: VcXsrv ${VERSION}
 - Licencia: GNU GPL v3 (texto completo en GPL-3.0.txt; NOTICE propio en bitmaps/COPYING)
@@ -166,9 +182,13 @@ cursor, traducciones y fuentes 75dpi/misc/TTF/cyrillic/encodings). Se omiten ins
 auxiliares, aplicaciones de ejemplo y familias de fuentes redundantes (100dpi, OTF, Type1,
 Speedo, terminus-font) para reducir el tamaño del portable.
 
+Todo el servidor va dentro de \`xc.tar.gz\` (un único archivo, para que el .exe portable arranque
+rápido); Nexus Neo lo extrae la primera vez que necesita el servidor X en su carpeta de datos
+(\`xserver/\`) y lo reutiliza después.
+
 `,
 );
-writeFileSync(MARKER, `${VERSION}\n`);
+writeFileSync(MARKER, `${VERSION}+${PACK_REV}\n`);
 
 rmSync(extractDir, { recursive: true, force: true });
-console.log(`fetch-vcxsrv: listo. resources/xc = VcXsrv ${VERSION} (${dirSizeMb(OUT)} MB)`);
+console.log(`fetch-vcxsrv: listo. resources/xc/xc.tar.gz = VcXsrv ${VERSION} (${packed} archivos, ${stageMb} MB)`);
